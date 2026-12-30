@@ -1,6 +1,8 @@
 # Organizator · Flûte à cheminée de Guérande
 
-Ouvrir **Organizator.html** par double-clic dans Chrome. Tout est intégré, y compris Three.js et le CSV initial. La 3D demande WebGL. Enregistrer chaque variante en JSON puis utiliser **Importer** pour la reprendre. Fermer sans enregistrer perd les modifications. Le PDF fourni illustre le réglage initial.
+[Ouvrir Organizator en ligne](https://vleroux44.github.io/organizator/) · [Télécharger la version autonome](https://github.com/vleroux44/organizator/raw/refs/heads/main/Organizator.html)
+
+En ligne, utiliser **Partager → Copier le lien** pour transmettre une configuration. Hors ligne, ouvrir **Organizator.html** par double-clic dans Chrome. Tout est intégré, y compris Three.js et le CSV initial. La 3D demande WebGL. Enregistrer chaque variante en JSON puis utiliser **Importer** pour la reprendre. Fermer sans enregistrer perd les modifications. Le PDF fourni illustre le réglage initial.
 
 ## Comparer des implantations
 
@@ -43,3 +45,8 @@ Le CSV UTF-8 utilise le point-virgule et des millimètres. Conserver l’en-têt
 ## Développement
 
 Le calcul commun se trouve dans layout.js, l’optimiseur dans optimize.js et les projets dans projects.js. Le script python3 catalogue.py régénère et remplace tuyaux.csv depuis la transcription. python3 build.py reconstruit le HTML autonome. Pour les contrôles de géométrie, exécuter tests.js dans la console du navigateur sur le projet initial. Three.js r160 est distribué sous licence MIT (LICENSE-three.txt).
+
+
+## Publication
+
+GitHub Pages publie la racine de la branche `main`. Après une modification des sources, lancer `python3 build.py` puis inclure le fichier `Organizator.html` reconstruit dans le commit avant le push. La page `index.html` conserve les paramètres et le fragment du lien lors de la redirection. Tous les fichiers publiés sont publics.
