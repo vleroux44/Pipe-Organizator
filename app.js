@@ -1,0 +1,169 @@
+const $=id=>document.getElementById(id),raw=$('data').textContent.trim(),keys=raw.split('\n')[0].trim().split(';')
+const numeric=keys.slice(4,15),num=x=>+Number(x).toFixed(3),fmt=x=>num(x).toString().replace('.',','),escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function parse(txt){
+ const lines=txt.trim().split(/\r?\n/)
+ if(lines.shift()!==keys.join(';')||lines.length!==73)throw Error('Conserver l’en-tête et les 73 lignes du modèle CSV.')
+ return lines.map((l,i)=>{
+  const cells=l.split(';'),p=Object.fromEntries(keys.map((k,j)=>[k,cells[j]]))
+  if(cells.length!==keys.length||+p.id!==i+1||!['Bois','Métal'].includes(p.matiere)||p.cote!==(i%2?'Ut#':'Ut')||!/^[A-Za-zé#♯0-9 ]+$/.test(p.note))throw Error('Ligne incorrecte '+(i+2))
+  p.id=+p.id
+  numeric.forEach(k=>{
+    p[k]=Number(p[k].replace(',','.'))
+    if(!Number.isFinite(p[k])||Math.abs(p[k])>20000||(p[k]<0&&!['dx','dy'].includes(k)))throw Error(k+' ligne '+(i+2))
+  })
+  if(!p.largeur||!p.profondeur||p.hauteur<=p.pied+p.cheminee||(p.matiere==='Métal'&&p.largeur!==p.profondeur))throw Error('Dimensions incohérentes ligne '+(i+2))
+  return p
+ })
+}
+const modes=['Chromatique','Ut / Ut# réunis','Deux sommiers'],orders=['Gauche → droite','Droite → gauche','Serpentin'],spaces=['Réparti','Fixe','Proportionnel','Par rang']
+let otherConfig=null,pipes=parse(raw),c={sort:0,zones:[],W:900,D:450,mx:25,my:20,vertical:20,gap:12,rate:25,mode:modes[0],order:orders[0],space:spaces[0],count:[10,11,13,17,22],gaps:[12,12,12,12,12]},model,sel=1,view=0,zoom=1,pan=[0,0],drawBodies=true,notes=true,cleanup=()=>{}
+function resetRows(n){
+ const total=c.mode===modes[2]?37:73
+ n=Math.min(n,total)
+ c.count=Array.from({length:n},(_,i)=>Math.floor(total/n)+(i<total%n?1:0))
+ c.gaps=c.count.map(()=>c.gap)
+}
+function controls(open=false){
+ const field=(k,title,min=0,max=10000)=>'<label>'+title+'<input type="number" step="any" min="'+min+'" max="'+max+'" value="'+c[k]+'" onchange="change(this,\''+k+'\')"></label>'
+ const select=(k,title,list)=>'<label>'+title+'<select onchange="change(this,\''+k+'\')">'+list.map(s=>'<option '+(s===c[k]?'selected':'')+'>'+s+'</option>').join('')+'</select></label>'
+ $('panel').innerHTML=`<section><h3><em>01</em>Sommier · mm</h3>${select('mode','Répartition',modes)}
+ <div class="grid">${field('W','Largeur',1)}${field('D','Profondeur',1)}${field('mx','Marges latérales')}${field('my','Avant et arrière')}</div>
+ <small id="min"></small><button onclick="fit()">Ajuster au minimum</button></section>
+ <section><h3><em>02</em>Implantation</h3>${select('order','Sens des rangs',orders)}
+ <label><input type="checkbox" ${c.sort?'checked':''} onchange="c.sort=+this.checked;refresh()"> Trier par hauteur décroissante</label>
+ <div class="grid"><label>Rangs<input type="number" min="1" max="73" value="${c.count.length}" onchange="resetRows(Math.max(1,Math.floor(+this.value)));refresh()"></label><label>Max. par rang<input type="number" min="1" max="73" value="${new Set(c.count).size===1?c.count[0]:''}" placeholder="Variable" onchange="uniform(+this.value)"></label></div>
+ <details ${open||c.space===spaces[3]?'open':''}><summary>Régler chaque rang</summary><small>Depuis l’arrière · capacité / écart en mm</small>${c.count.map((n,j)=>`<div class="row">R${j+1}<input type="number" min="1" max="73" value="${n}" onchange="row(this,${j},'count')"><input type="number" min="0" value="${c.gaps[j]}" ${c.space===spaces[3]?'':'disabled'} onchange="row(this,${j},'gaps')"></div>`).join('')}</details></section>
+ <section><h3><em>03</em>Espacement libre</h3>${select('space','Entre les tuyaux',spaces)}
+ ${c.space===spaces[2]?field('rate','% de la largeur moyenne'):c.space===spaces[3]?'':field('gap',c.space===spaces[0]?'Minimum horizontal (mm)':'Écart horizontal (mm)')}
+ ${field('vertical','Entre les rangs (mm)')}<small>Les écarts sont mesurés entre les enveloppes. Les marges protègent le corps et le trou.</small></section>
+ <section><h3><em>04</em>Zones interdites</h3><button onclick="zone(true)">+ Bande</button> <button onclick="zone(false)">+ Rectangle</button>
+ <small>Les bandes repoussent les rangs vers l’arrière. Les rectangles signalent les conflits. Zones en miroir sur Ut#.</small>
+ ${c.zones.map((z,i)=>`<hr><b>${z.band?'Bande':'Rectangle'} ${i+1}</b> <button onclick="c.zones.splice(${i},1);refresh()">Retirer</button><div class="grid">${(z.band?['y','h']:['x','y','w','h']).map(k=>`<label>${({x:'X gauche',y:'Y avant',w:'Largeur',h:'Profondeur'})[k]}<input type="number" step="any" min="0" max="10000" value="${z[k]}" onchange="if(this.validity.valid&&this.value)c.zones[${i}]['${k}']=+this.value;refresh()"></label>`).join('')}</div>`).join('')}</section>
+ <p>Origine au coin avant gauche de chaque sommier. X vers la droite, Y vers l’arrière.</p><button onclick="help()">Sources et hypothèses</button>`
+}
+function uniform(n){
+ n=Math.max(1,Math.min(73,Math.floor(n)))
+ const total=c.mode===modes[2]?37:73
+ resetRows(Math.ceil(total/n));c.count.fill(n);refresh(true)
+}
+function row(el,j,k){if(el.validity.valid&&el.value)c[k][j]=Math.min(10000,+el.value);else el.value=c[k][j];render()}
+function change(el,k){
+ if(el.type==='number'){if(el.validity.valid&&el.value)c[k]=+el.value}
+ else{
+ const was=c.mode===modes[2]
+ c[k]=el.value
+ if(was!==(c.mode===modes[2])){const previous={count:c.count,gaps:c.gaps,W:c.W,D:c.D}
+ if(otherConfig)Object.assign(c,otherConfig)
+ else{c.count=c.count.map(n=>was?Math.min(73,2*n):Math.ceil(n/2));c.gaps=c.gaps.slice();c.W=was?900:520}
+ otherConfig=previous}
+ }
+ refresh()
+}
+function fit(){c.W=model.minW;c.D=model.minD;refresh()}
+function refresh(open=false){controls(open);zoom=1;pan=[0,0];render()}
+function render(){
+ cleanup();cleanup=()=>{}
+ model=layout(pipes,c)
+ $('min').textContent='Minimum par sommier · '+model.minW+' × '+model.minD+' mm'
+ $('nav').innerHTML=['Plan 2D','Rendu 3D','Coordonnées','Tuyaux'].map((s,j)=>`<button class="${view===j?'active':''}" onclick="view=${j};render()">${s}</button>`).join('')+(view===0?`<i></i><label><input type="checkbox" ${drawBodies?'checked':''} onchange="drawBodies=this.checked;render()"> Corps</label><label><input type="checkbox" ${notes?'checked':''} onchange="notes=this.checked;render()"> Notes</label>`:'')
+ const missing=pipes.filter(p=>!p.percage).length
+ $('status').innerHTML=`<strong class="${model.errors.length?'fail':''}">${model.points.length} / 73 placés · ${model.errors.join(' · ')||'Marges respectées'}</strong><i></i><span class="warn">Étude · sections estimées${missing?' · '+missing+' Ø à saisir':''}</span>`
+ const p=model.points.find(p=>p.id===sel)||model.points[0]
+ $('info').innerHTML=`<b>${p.note.replace('#','♯')}</b> ${p.matiere} · R${p.r} ${model.per===2?p.cote:''}<span>X &nbsp;${fmt(p.x)}</span><span>Y &nbsp;${fmt(p.y)}</span><span>Ø trou &nbsp;${p.percage||'—'}</span><span>Corps &nbsp;${p.largeur} × ${p.profondeur}</span><i></i><button onclick="edit(${p.id})">Modifier</button>`
+ $('stage').innerHTML=''
+ if(view===0)plan()
+ else if(view===1){try{scene3d()}catch(e){$('stage').textContent='WebGL 2 requis pour la 3D. '+e.message;console.error(e)}}
+ else table(view===3)
+}
+function plan(){
+ const full=c.W*model.per+100*(model.per-1),u=Math.max(full,c.D)/900
+ const text=(x,y,s,size=13,color='#395463')=>`<text x="${x}" y="${y}" text-anchor="middle" fill="${color}" fill-opacity="1" font-size="${size*u}" stroke="none">${s}</text>`
+ let svg=''
+ for(let b=0;b<model.per;b++){
+ const W=c.W,D=c.D
+ svg+=`<g transform="translate(${b*(W+100)} 0)"><rect width="${W}" height="${D}" fill="#fffefa" stroke="#516776" stroke-width="${1.5*u}"/><rect x="${c.mx}" y="${c.my}" width="${Math.max(0,W-2*c.mx)}" height="${Math.max(0,D-2*c.my)}" fill="none" stroke="#bc9762" stroke-width="${u}" stroke-dasharray="${5*u} ${4*u}"/>
+ <path stroke="#81939a" stroke-width="${u}" d="M0 0v${-28*u}M${W} 0v${-28*u}M0 ${-20*u}H${W}M0 0h${-28*u}M0 ${D}h${-28*u}M${-20*u} 0V${D}"/>
+ ${text(W/2,-30*u,W+' mm')}${(b?'':text(-45*u,D/2,D))}${text(0,D+20*u,'0,0',11)}${text(W/2,D+26*u,(model.per===2?(b?'UT ♯ · ':'UT · '):'')+'AVANT',12)}`
+ for(const z of c.zones)svg+=`<rect x="${z.band?0:b?W-z.x-z.w:z.x}" y="${D-z.y-z.h}" width="${z.band?W:z.w}" height="${z.h}" fill="#d14a38" fill-opacity=".18" stroke="#cf5748" stroke-dasharray="4 3"/>`
+ for(const r of new Set(model.points.filter(p=>p.b===b).map(p=>p.r))){
+ let y=D-model.points.find(p=>p.r===r).y
+ svg+=`<path d="M0 ${y}H${W}" stroke="#dce4e6" stroke-width="${u}"/>`+text(W+19*u,y+4*u,'R'+r,11)
+ }
+ for(const p of model.points.filter(p=>p.b===b)){
+ const x=p.x,y=D-p.y,w=Math.max(p.largeur,p.bouchon),d=Math.max(p.profondeur,p.bouchon),wood=p.matiere==='Bois'
+ const col=model.bad.has(p.id)?'#d02f28':p.id===sel?'#096e68':wood?'#ae6a31':'#527790'
+ svg+=`<g data-id="${p.id}" stroke="${col}" stroke-width="${u}" fill="${col}" fill-opacity="${p.id===sel?.46:.18}"><title>${p.note} · X ${fmt(x)} · Y ${fmt(p.y)} mm</title>
+ ${drawBodies?`<rect x="${x+p.dx-w/2}" y="${y-p.dy-d/2}" width="${w}" height="${d}" rx="${wood?1:w/2}"/>`:''}
+ <circle cx="${x}" cy="${y}" r="${p.percage/2}" fill="#fff" fill-opacity="1"/><path d="M${x-4*u} ${y}h${8*u}M${x} ${y-4*u}v${8*u}" stroke-width="${1.4*u}"/>
+ <circle cx="${x}" cy="${y}" r="${7*u}" opacity="0"/>
+ ${notes?text(x,y+Math.max(14*u,p.percage/2+10*u),p.note.replace('#','♯'),Math.min(model.per===2?11:13,Math.max(c.space===spaces[0]?10:6,(w+8)/u/2.5)),'#183641'):''}</g>`
+ }
+ svg+='</g>'
+ }
+ $('stage').innerHTML=`<svg xmlns="http://www.w3.org/2000/svg">${svg}</svg><div class="tools"><button onclick="scaleBy(.8)">−</button><button onclick="zoom=1;pan=[0,0];plan()">Recentrer</button><button onclick="scaleBy(1.25)">+</button></div><div class="legend"><span class="dot" style="background:#bf8148"></span> Bois　<span class="dot" style="background:#688ca4"></span> Métal　＋ Axe　┄ Marge　·　mm</div>`
+ const el=$('stage').firstChild
+ function box(){let w=(full+150*u)/zoom,h=(c.D+190*u)/zoom;el.setAttribute('viewBox',[(full-w)/2+pan[0],(c.D-h)/2+pan[1],w,h].join(' '))}
+ box()
+ let start
+ el.onpointerdown=e=>{start=[e.clientX,e.clientY,...pan,e.target.closest('[data-id]')];el.setPointerCapture(e.pointerId)}
+ el.onpointermove=e=>{if(!start)return;let s=el.getScreenCTM().a;pan=[start[2]-(e.clientX-start[0])/s,start[3]-(e.clientY-start[1])/s];box()}
+ el.onpointerup=e=>{if(start&&start[4]&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<4){sel=+start[4].dataset.id;render()}start=null}
+ el.onpointercancel=()=>start=null
+ el.onwheel=e=>{e.preventDefault();scaleBy(e.deltaY>0?.9:1.1)}
+}
+function scaleBy(a){zoom=Math.min(15,Math.max(.25,zoom*a));plan()}
+function table(data){
+ let cols=data?['N°','Note','Matière','Larg.','Prof.','Haut.','Pied','Chem.','Ø bouchon','OP','OT','Ø trou','ΔX','ΔY','Section','Hauteur']:['Sommier','Rang','N°','Note','X (mm)','Y (mm)','Ø trou (mm)']
+ let rows=data?pipes:model.points.slice().sort((a,b)=>a.b-b.b||a.r-b.r||a.x-b.x)
+ $('stage').innerHTML='<div class="sheet"><table><thead><tr>'+cols.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(p=>'<tr onclick="edit('+p.id+')">'+(data?[p.id,p.note,p.matiere,...numeric.map(k=>p[k]||'—'),p.source_section,p.source_hauteur]:[model.per===2?p.cote:'Unique',p.r,p.id,p.note,fmt(p.x),fmt(p.y),p.percage||'—']).map(x=>'<td>'+escapeText(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
+}
+function modal(html){$('modal').innerHTML=html+'<button onclick="$(\'modal\').close()">Fermer</button>';$('modal').showModal()}
+function edit(id){
+ const p=pipes[id-1]
+ modal(`<h2>${p.note} · ${p.matiere}</h2><p>${escapeText(p.source_section)} · ${escapeText(p.source_hauteur)}</p><form id="edit"><div class="grid">${numeric.map((k,i)=>`<label>${['Largeur','Profondeur','Hauteur totale','Pied','Cheminée','Ø bouchon','OP du PDF','OT du PDF','Ø perçage','ΔX corps','ΔY corps'][i]}<input name="${k}" type="number" step="any" value="${p[k]||''}" ${k==='profondeur'&&p.matiere==='Métal'?'disabled':''}></label>`).join('')}</div><p>En mm. ΔX et ΔY situent le centre du corps par rapport au pied.</p><button class="main">Appliquer</button></form>`)
+ $('edit').onsubmit=e=>{
+ e.preventDefault()
+ let q={...p,...Object.fromEntries(new FormData(e.target))}
+ if(p.matiere==='Métal')q.profondeur=q.largeur
+ for(const k of numeric)if(+q[k]!==p[k]&&['largeur','profondeur','bouchon','hauteur','pied','cheminee'].includes(k))q[['hauteur','pied','cheminee'].includes(k)?'source_hauteur':'source_section']='Saisie atelier'
+ try{pipes=parse(csv(pipes.map(a=>a===p?q:a)));sel=id;$('modal').close();render()}catch(err){alert(err.message)}
+ }
+}
+function zone(band){c.zones.push({band,x:40,y:Math.round(c.D/2),w:100,h:25});refresh()}
+function csv(list){return [keys.join(';'),...list.map(p=>keys.map(k=>numeric.includes(k)&&!+p[k]?'':p[k]).join(';'))].join('\n')}
+function download(name,data,type='text/plain'){
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(new Blob([data],{type}));link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
+}
+function save(){download('Organizator.json',JSON.stringify({c,data:csv(pipes)}),'application/json')}
+function openFile(){$('file').value='';$('file').click()}
+$('file').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return
+ try{
+ const txt=await file.text()
+ if(file.name.toLowerCase().endsWith('.json')){
+ const {c:q,data}=JSON.parse(txt),a=parse(data)
+ const valid=(x,min=0)=>Number.isFinite(x)&&x>=min&&x<=1000000
+ if(!modes.includes(q.mode)||!orders.includes(q.order)||!spaces.includes(q.space)||!valid(q.W,1)||!valid(q.D,1)||!['gap','rate','vertical','mx','my'].every(k=>valid(q[k]))||!Array.isArray(q.count)||!q.count.length||q.count.length>73||!q.count.every(n=>Number.isInteger(n)&&n>=1&&n<=73)||q.gaps.length!==q.count.length||!q.gaps.every(n=>valid(n))||!q.zones.every(z=>['x','y','w','h'].every(k=>valid(z[k]))))throw Error('Projet incompatible')
+ otherConfig=null;c=q;pipes=a
+ }else pipes=parse(txt)
+ refresh()
+ }catch(err){alert(err.message)}
+}
+function help(){modal(`<h2>Flûte à cheminée</h2><p>Le relevé de Guérande est interprété en cm pour le bois et les longueurs, en mm pour les diamètres métalliques. La première ligne Ré♯2 est lue Ré2. Le saut de longueur Mi3 → Fa3 est conservé.</p><p>Largeurs du bois et dimensions après Si3 estimées sur photos et par interpolation. Pour le métal, L est interprétée comme hauteur totale, pieds et cheminées sont indicatifs. Vérifier les saillies, les décalages et l’enfoncement réel.</p><p>OP et OT décrivent le relevé. Renseigner le Ø de perçage après essai du pied sur une chute. Cliquer sur une ligne du tableau pour la modifier. Enregistrer en JSON avant de fermer.</p>`)}
+function exportsMenu(){
+ modal(`<h2>Exporter l’étude</h2><button onclick="download('tuyaux.csv','\\ufeff'+csv(pipes))">Catalogue CSV</button><button onclick="printPlan()">Plan et cotes · PDF via impression</button><p>${model.errors.length?'Corriger les conflits avant l’export des axes.':'Origine avant gauche · cotes en mm. Les croix indiquent les axes. Seuls les Ø saisis sont tracés. Vérifier les mesures et la barre de 100 mm à l’impression à 100 %.'}</p>${model.errors.length?'':`<button onclick="coords()">Coordonnées CSV</button>${Array.from({length:model.per},(_,b)=>`<button onclick="templateSVG(${b})">Gabarit SVG 1:1 · ${model.per===1?'Unique':b?'Ut#':'Ut'}</button>`).join('')}`}`)
+}
+function coords(){
+ download('axes-etude.csv','\ufeffsommier;rang;note;X_mm;Y_mm;diametre_mm;statut\n'+model.points.map(p=>[model.per===1?'Unique':p.cote,p.r,p.note,fmt(p.x),fmt(p.y),p.percage?fmt(p.percage):'','Etude à vérifier'].join(';')).join('\n'))
+}
+function templateSVG(b){
+ const W=c.W,D=c.D,title=model.per===1?'Unique':b?'Ut#':'Ut'
+ download('axes-'+title+'.svg',`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.max(W,130)+20}mm" height="${D+40}mm" viewBox="-10 -10 ${Math.max(W,130)+20} ${D+40}"><g fill="none" stroke="black" stroke-width=".2"><rect width="${W}" height="${D}"/><path d="M0 ${D+18}v4m0 -2h100m0 -2v4"/>${model.points.filter(p=>p.b===b).map(p=>`<g transform="translate(${p.x} ${D-p.y})"><path d="M-2 0H2M0 -2V2"/><circle r="${p.percage/2}"/><text y="5" font-size="2.6" text-anchor="middle" fill="black" stroke="none">${p.note}</text></g>`).join('')}</g><g font-size="3"><text y="${D+8}">0,0 · AVANT · ${title} · ÉTUDE · Vérifier avant perçage</text><text y="${D+16}">100 mm</text></g></svg>`,'image/svg+xml')
+}
+function printPlan(){
+ $('modal').close();view=0;zoom=1;pan=[0,0];render()
+ const graph=$('stage').firstChild.outerHTML
+ table(false);$('stage').insertAdjacentHTML('afterbegin','<h3>Étude · avant en bas · origine avant gauche · vérifier les mesures</h3>'+$('status').innerText+graph)
+ window.addEventListener('afterprint',render,{once:true});window.print()
+}

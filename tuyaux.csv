@@ -1,0 +1,74 @@
+﻿id;note;cote;matiere;largeur;profondeur;hauteur;pied;cheminee;bouchon;OP;OT;percage;dx;dy;source_section;source_hauteur
+1;Do1;Ut;Bois;74.8;115;1414;104;0;;29;17;;0;0;interpolation 6738-39 + P PDF;L + LP PDF
+2;Do#1;Ut#;Bois;71;113;1336;103;0;;29;17;;0;0;photo 6738-39 + P PDF;L + LP PDF
+3;Ré1;Ut;Bois;67.4;106;1277;102;0;;29;17;;0;0;interpolation 6738-39 + P PDF;L + LP PDF
+4;Ré#1;Ut#;Bois;64;107;1206;102;0;;29;18;;0;0;photo 6738-39 + P PDF;L + LP PDF
+5;Mi1;Ut;Bois;61.4;100;1150;101;0;;30;15;;0;0;interpolation 6738-39 + P PDF;L + LP PDF
+6;Fa1;Ut#;Bois;59;100;1104;102;0;;25;15;;0;0;photo 6738-39 + P PDF;L + LP PDF
+7;Fa#1;Ut;Bois;57.0;95;1037;102;0;;30;15;;0;0;interpolation 6738-39 + P PDF;L + LP PDF
+8;Sol1;Ut#;Bois;55;96;991;102;0;;25;15;;0;0;photo 6738-39 + P PDF;L + LP PDF
+9;Sol#1;Ut;Bois;53.0;89;941;101;0;;26;14;;0;0;interpolation 6738-39 + P PDF;L + LP PDF
+10;La1;Ut#;Bois;51;89;894;102;0;;23;13;;0;0;photo 6738-39 + P PDF;L + LP PDF
+11;La#1;Ut;Bois;49.0;84;851;101;0;;26;13;;0;0;interpolation 6738-39 + P PDF;L + LP PDF
+12;Si1;Ut#;Bois;47;84;805;92;0;;23;12;;0;0;photo 6738-39 + P PDF;L + LP PDF
+13;Do2;Ut;Métal;64;64;786;180;0;67;19;;;0;0;OC OB PDF;L PDF supposée totale
+14;Do#2;Ut#;Métal;60;60;765;180;0;62;19;;;0;0;OC OB PDF;L PDF supposée totale
+15;Ré2;Ut;Métal;62;62;727;180;0;66;18;;;0;0;OC OB PDF;L PDF supposée totale
+16;Ré#2;Ut#;Métal;60;60;685;180;0;62;20;;;0;0;OC OB PDF;L PDF supposée totale
+17;Mi2;Ut;Métal;57;57;647;180;0;60;17;;;0;0;OC OB PDF;L PDF supposée totale
+18;Fa2;Ut#;Métal;61;61;627;180;0;63;18;;;0;0;OC OB PDF;L PDF supposée totale
+19;Fa#2;Ut;Métal;60;60;609;180;0;60;17;;;0;0;OC OB PDF;L PDF supposée totale
+20;Sol2;Ut#;Métal;57;57;564;180;0;59;18;;;0;0;OC OB PDF;L PDF supposée totale
+21;Sol#2;Ut;Métal;54;54;552;180;0;57;17;;;0;0;OC OB PDF;L PDF supposée totale
+22;La2;Ut#;Métal;52;52;544;180;0;54;17;;;0;0;OC OB PDF;L PDF supposée totale
+23;La#2;Ut;Métal;50;50;522;180;0;53;17;;;0;0;OC OB PDF;L PDF supposée totale
+24;Si2;Ut#;Métal;49;49;496;180;0;52;17;;;0;0;OC OB PDF;L PDF supposée totale
+25;Do3;Ut;Métal;46;46;481;180;0;49;15;;;0;0;OC OB PDF;L PDF supposée totale
+26;Do#3;Ut#;Métal;45;45;467;180;0;47;15;;;0;0;OC OB PDF;L PDF supposée totale
+27;Ré3;Ut;Métal;44;44;455;180;0;46;14;;;0;0;OC OB PDF;L PDF supposée totale
+28;Ré#3;Ut#;Métal;42;42;432;180;0;45;14;;;0;0;OC OB PDF;L PDF supposée totale
+29;Mi3;Ut;Métal;40;40;415;180;66;43;14;;;0;0;OC OB PDF;L PDF supposée totale
+30;Fa3;Ut#;Métal;39;39;519;180;83;41;14;;;0;0;OC OB PDF;L PDF supposée totale
+31;Fa#3;Ut;Métal;37;37;502;180;80;40;14;;;0;0;OC OB PDF;L PDF supposée totale
+32;Sol3;Ut#;Métal;35;35;489;180;78;37;13;;;0;0;OC OB PDF;L PDF supposée totale
+33;Sol#3;Ut;Métal;34;34;474;180;76;36;13;;;0;0;OC OB PDF;L PDF supposée totale
+34;La3;Ut#;Métal;33;33;454;180;73;35;12;;;0;0;OC OB PDF;L PDF supposée totale
+35;La#3;Ut;Métal;32;32;444;180;71;34;12;;;0;0;OC OB PDF;L PDF supposée totale
+36;Si3;Ut#;Métal;30;30;431;180;69;33;12;;;0;0;OC OB PDF;L PDF supposée totale
+37;Do4;Ut;Métal;31.6;31.6;363.8;175;69;32.6;;;;0;0;interpolation 6742-44;estimation 6742-44
+38;Do#4;Ut#;Métal;30;30;355;175;67;31;;;;0;0;photo 6742-44;estimation 6742-44
+39;Ré4;Ut;Métal;28.5;28.5;346.4;175;66;29.5;;;;0;0;interpolation 6742-44;estimation 6742-44
+40;Ré#4;Ut#;Métal;27;27;338;175;64;28;;;;0;0;photo 6742-44;estimation 6742-44
+41;Mi4;Ut;Métal;26.0;26.0;323.7;175;62;27.0;;;;0;0;interpolation 6742-44;estimation 6742-44
+42;Fa4;Ut#;Métal;25;25;310;175;59;26;;;;0;0;photo 6742-44;estimation 6742-44
+43;Fa#4;Ut;Métal;24.0;24.0;297.2;175;56;25.0;;;;0;0;interpolation 6742-44;estimation 6742-44
+44;Sol4;Ut#;Métal;23;23;285;175;54;24;;;;0;0;photo 6742-44;estimation 6742-44
+45;Sol#4;Ut;Métal;22.0;22.0;277.4;175;53;23.0;;;;0;0;interpolation 6742-44;estimation 6742-44
+46;La4;Ut#;Métal;21;21;270;175;51;22;;;;0;0;photo 6742-44;estimation 6742-44
+47;La#4;Ut;Métal;20.0;20.0;265.0;175;50;21.0;;;;0;0;interpolation 6742-44;estimation 6742-44
+48;Si4;Ut#;Métal;19;19;260;175;49;20;;;;0;0;photo 6742-44;estimation 6742-44
+49;Do5;Ut;Métal;18.5;18.5;255.0;175;26;19.5;;;;0;0;interpolation 6742-44;estimation 6742-44
+50;Do#5;Ut#;Métal;18;18;250;175;25;19;;;;0;0;photo 6742-44;estimation 6742-44
+51;Ré5;Ut;Métal;17.5;17.5;246.0;172;25;18.5;;;;0;0;interpolation 6742-44;estimation 6742-44
+52;Ré#5;Ut#;Métal;17;17;242;169;24;18;;;;0;0;photo 6742-44;estimation 6742-44
+53;Mi5;Ut;Métal;16.0;16.0;235.9;165;24;17.0;;;;0;0;interpolation 6742-44;estimation 6742-44
+54;Fa5;Ut#;Métal;15;15;230;161;23;16;;;;0;0;photo 6742-44;estimation 6742-44
+55;Fa#5;Ut;Métal;14.5;14.5;226.0;158;23;15.5;;;;0;0;interpolation 6742-44;estimation 6742-44
+56;Sol5;Ut#;Métal;14;14;222;155;22;15;;;;0;0;photo 6742-44;estimation 6742-44
+57;Sol#5;Ut;Métal;13.5;13.5;229.9;161;0;;;;;0;0;interpolation 6742-44;estimation 6742-44
+58;La5;Ut#;Métal;13;13;238;167;0;;;;;0;0;photo 6742-44;estimation 6742-44
+59;La#5;Ut;Métal;12.5;12.5;234.0;164;0;;;;;0;0;interpolation 6742-44;estimation 6742-44
+60;Si5;Ut#;Métal;12;12;230;161;0;;;;;0;0;photo 6742-44;estimation 6742-44
+61;Do6;Ut;Métal;11.5;11.5;225.5;158;0;;;;;0;0;interpolation 6742-44;estimation 6742-44
+62;Do#6;Ut#;Métal;11;11;221;155;0;;;;;0;0;photo 6742-44;estimation 6742-44
+63;Ré6;Ut;Métal;10.5;10.5;218.0;153;0;;;;;0;0;interpolation 6742-44;estimation 6742-44
+64;Ré#6;Ut#;Métal;10;10;215;150;0;;;;;0;0;photo 6742-44;estimation 6742-44
+65;Mi6;Ut;Métal;9.5;9.5;216.0;151;0;;;;;0;0;interpolation 6742-44;estimation 6742-44
+66;Fa6;Ut#;Métal;9;9;217;152;0;;;;;0;0;photo 6742-44;estimation 6742-44
+67;Fa#6;Ut;Métal;8.5;8.5;208.8;146;0;;;;;0;0;interpolation 6742-44;estimation 6742-44
+68;Sol6;Ut#;Métal;8;8;201;141;0;;;;;0;0;photo 6742-44;estimation 6742-44
+69;Sol#6;Ut;Métal;7.7;7.7;203.0;142;0;;;;;0;0;interpolation 6742-44;estimation 6742-44
+70;La6;Ut#;Métal;7.5;7.5;205;144;0;;;;;0;0;photo 6742-44;estimation 6742-44
+71;La#6;Ut;Métal;7.2;7.2;201.5;141;0;;;;;0;0;interpolation 6742-44;estimation 6742-44
+72;Si6;Ut#;Métal;7;7;198;139;0;;;;;0;0;photo 6742-44;estimation 6742-44
+73;Do7;Ut;Métal;6.8;6.8;194.6;136;0;;;;;0;0;interpolation 6742-44;estimation 6742-44
