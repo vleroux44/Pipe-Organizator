@@ -1,11 +1,11 @@
 // Exécuter dans la console du navigateur une fois l’application ouverte.
-(()=>{
+(async()=>{
  let checks=0
  function verify(value){if(!value)throw Error('Échec du contrôle '+checks);checks++}
  const data=parse(raw)
  verify(parse(csv(data)).length===73)
  for(const mode of modes)for(const order of orders)for(const space of spaces)for(const sort of [0,1])for(const zones of [[],[{band:true,x:0,w:1,y:175,h:45}]]){
- const q={...c,mode,order,space,sort,zones,count:mode===modes[2]?[5,6,7,9,10]:[10,11,13,17,22],gaps:[9,17,10,15,12]}
+ const q={...c,limit:0,mode,order,space,sort,zones,count:mode===modes[2]?[5,6,7,9,10]:[10,11,13,17,22],gaps:[9,17,10,15,12]}
  const a=layout(data,q)
  q.W=a.minW;q.D=a.minD
  const b=layout(data,q)
@@ -22,5 +22,59 @@
  verify(layout(data,{...q,count:[1]}).points.length<73)
  verify(layout(data,{...q,zones:[{band:false,x:0,y:0,w:q.W,h:q.D}]}).bad.size===73)
  }
+ const base={...c,mode:modes[0],order:orders[0],space:spaces[0],sort:0,priority:priorities[0],
+   zones:[],W:900,D:450,mx:25,my:20,gap:12,vertical:20,limit:0,count:[10,11,13,17,22],gaps:[12,12,12,12,12]}
+ const auto=optimize(data,base)
+ verify(auto.count.join()==='12,12,17,32')
+ verify(optimize(data,{...base,priority:priorities[1]}).count.length===5)
+ verify(optimize(data,{...base,priority:priorities[2]}).count.join()===base.count.join())
+ verify(!optimize(data,{...base,W:75}))
+ verify(!optimize(data,{...base,D:80}))
+ verify(!optimize(data,{...base,zones:[{band:true,x:0,y:0,w:0,h:450}]}))
+ for(const order of orders.slice(3)){
+   const q=optimize(data,{...base,W:520,mode:modes[2],order,zones:[{band:true,x:0,w:1,y:225,h:25}]})
+   const result=layout(data,q)
+   verify(!result.errors.length&&result.points.length===73)
+   for(const p of result.points.filter(p=>p.b)){
+     const a=result.points.find(a=>a.id===p.id-1)
+     verify(a.y===p.y&&Math.abs(a.x+p.x-q.W)<EPS)
+   }
+   const first=result.points.filter(p=>!p.b&&p.r===1)
+   const pos=first.findIndex(p=>p.id===1)
+   verify(order===orders[3]?pos===0:Math.abs(pos-(first.length-1)/2)<=.5)
+ }
+ // Vérification exhaustive sur huit tuyaux, en évaluant chaque découpage.
+ const small=data.slice(0,8)
+ const partitions=[[8]]
+ for(let mask=1;mask<128;mask++){
+   let counts=[1]
+   for(let i=0;i<7;i++)if(mask&(1<<i))counts.push(1);else counts[counts.length-1]++
+   partitions.push(counts)
+ }
+ for(const priority of priorities)for(const order of orders)for(const space of spaces){
+   const q={...base,priority,order,space,W:370,D:620,count:[3,3,2],limit:4,gaps:[10,15,12],
+     zones:[{band:false,x:35,y:130,w:44,h:25},{band:true,x:0,w:1,y:280,h:18}]}
+   const score=count=>{
+     if(priority!==priorities[0]&&count.length!==q.count.length)return Infinity
+     const trial={...q,count,avoid:true}
+     if(layout(small,trial).errors.length)return Infinity
+     let cost=0,offset=0
+     for(const [r,n] of count.entries()){
+       const shape=rowShape(groupsFor(small,trial).slice(offset,offset+n),r,trial)
+       cost+=shape.slack**2/Math.max(1,n-1)
+       if(priority===priorities[2])cost+=1e9*(q.count[r]-n)**2
+       offset+=n
+     }
+     return cost
+   }
+   const best=Math.min(...partitions.map(score))
+   const result=optimize(small,q)
+   verify(result?Math.abs(score(result.count)-best)<1e-5:best===Infinity)
+ }
+ const p={c:auto,data:csv(small),name:'Étude à huit'}
+ const restored=await decodeProject('file:///test.html'+await encodeProject(p))
+ verify(JSON.stringify(p)===JSON.stringify(restored))
+ verify(parse(restored.data).length===8)
+ verify(validated(restored.c).count.join()===auto.count.join())
  return checks
 })()

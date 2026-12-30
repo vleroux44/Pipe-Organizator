@@ -1,58 +1,97 @@
-function layout(pipes,c){
- const split=c.mode==='Deux sommiers', paired=c.mode!=='Chromatique'
- const per=split?2:1, points=[], errors=[], bad=new Set()
- const slots=split?37:73
- const groups=Array.from({length:slots},(_,i)=>split?[pipes[2*i],pipes[2*i+1]].filter(Boolean):[pipes[i]])
- if(c.sort)groups.sort((a,b)=>Math.max(...b.map(p=>p.hauteur))-Math.max(...a.map(p=>p.hauteur)))
- let cursor=0,total=0,max=0
- const bands=c.zones.filter(z=>z.band).sort((a,b)=>a.y-b.y)
- const depths=[]
- const rows=c.count.map((n,r)=>{
-   let a=groups.slice(cursor,cursor+n)
-   cursor+=n
-   if(paired&&!split)a=a.filter(([p])=>p.id%2).concat(a.filter(([p])=>!(p.id%2)).reverse())
-   if((c.order==='Serpentin'&&r%2)||c.order==='Droite → gauche')a.reverse()
-   const width=a.map(pair=>Math.max(...pair.map(p=>Math.max(p.largeur,p.bouchon)+2*Math.abs(p.dx)),...pair.map(p=>p.percage)))
-   const depth=Math.max(0,...a.flat().map(p=>Math.max(Math.max(p.profondeur,p.bouchon)+2*Math.abs(p.dy),p.percage)))
-   let gaps=width.slice(1).map((w,j)=>c.space==='Proportionnel'?(width[j]+w)*c.rate/200:c.space==='Par rang'?c.gaps[r]:c.gap)
-   const len=[...width,...gaps].reduce((s,v)=>s+v,0)
-   max=Math.max(max,len)
-   const extra=c.space==='Réparti'&&a.length>1?Math.max(0,c.W-2*c.mx-len)/(a.length-1):0
-   let x=(c.W-len-extra*(a.length-1))/2
-   depths.push(depth)
-   if(r)total+=c.vertical
-   const y=total+depth/2
-   total+=depth
-   if(!a.length)errors.push('Rang '+(r+1)+' vide')
-   a.forEach((pair,j)=>{
-     x+=width[j]/2
-     pair.forEach((p,b)=>points.push({...p,r:r+1,b,x:b?c.W-x:x,y}))
-     x+=width[j]/2+(gaps[j]||0)+extra
+const modes=['Chromatique','Ut / Ut# réunis','Deux sommiers']
+const orders=['Gauche → droite','Droite → gauche','Serpentin','Grands aux extrémités','Grands au centre']
+const spaces=['Réparti','Fixe','Proportionnel','Par rang']
+const priorities=['Espacements réguliers','Nombre de rangs fixé','Effectifs par rang']
+const EPS=1e-7
+function groupsFor(pipes,c){
+ const split=c.mode===modes[2]
+ const groups=[]
+ for(let i=0;i<pipes.length;i+=split?2:1){
+   const pair=pipes.slice(i,i+(split?2:1))
+   groups.push({
+     pair,
+     height:Math.max(...pair.map(p=>p.hauteur)),
+     width:Math.max(...pair.map(p=>Math.max(p.largeur,p.bouchon)+2*Math.abs(p.dx)),...pair.map(p=>p.percage)),
+     depth:Math.max(...pair.map(p=>Math.max(p.profondeur,p.bouchon)+2*Math.abs(p.dy)),...pair.map(p=>p.percage))
    })
-   return a.length
+ }
+ if(c.sort)groups.sort((a,b)=>b.height-a.height)
+ return groups
+}
+function arrange(a,r,c){
+ if(c.order===orders[3]||c.order===orders[4]){
+   // Le choix des notes du rang reste inchangé. Alterner les extrémités
+   // en gardant chaque paire solidaire en mode miroir.
+   a.sort((x,y)=>c.order===orders[3]?y.height-x.height:x.height-y.height)
+   if(c.mode===modes[1])return a.filter(g=>g.pair[0].id%2).concat(a.filter(g=>!(g.pair[0].id%2)).reverse())
+   return a.filter((_,i)=>!(i%2)).concat(a.filter((_,i)=>i%2).reverse())
+ }
+ if(c.mode===modes[1])a=a.filter(g=>g.pair[0].id%2).concat(a.filter(g=>!(g.pair[0].id%2)).reverse())
+ if((c.order===orders[2]&&r%2)||c.order===orders[1])a.reverse()
+ return a
+}
+// Même géométrie pour la recherche, le plan, la 3D et les exports.
+function rowShape(slice,r,c){
+ const a=arrange(slice,r,c)
+ const depth=Math.max(0,...a.map(g=>g.depth))
+ const gaps=a.slice(1).map((g,j)=>c.space===spaces[2]?(a[j].width+g.width)*c.rate/200:
+   c.space===spaces[3]?(c.gaps[r]??c.gap):c.gap)
+ const len=a.reduce((s,g)=>s+g.width,0)+gaps.reduce((s,v)=>s+v,0)
+ const slack=c.W-2*c.mx-len
+ const extra=c.space===spaces[0]&&gaps.length?Math.max(0,slack)/gaps.length:0
+ let left=(c.W-len-extra*gaps.length)/2
+ const centers=a.map((g,j)=>{
+   const x=left+g.width/2
+   left+=g.width+(gaps[j]||0)+extra
+   return x
  })
- if(cursor<slots)errors.push((73-points.length)+' tuyau(x) sans place')
+ // Les rectangles en miroir réservent les mêmes enveloppes côté ut.
+ const blocks=c.zones.filter(z=>z.h>0&&(z.band||c.avoid&&z.w>0&&a.some((g,j)=>
+   centers[j]+g.width/2>z.x+EPS&&centers[j]-g.width/2<z.x+z.w-EPS))).sort((a,b)=>a.y-b.y)
+ return {a,depth,len,centers,blocks,slack,gaps:gaps.map(v=>v+extra)}
+}
+function placeFront(front,shape){
+ for(const z of shape.blocks)if(front<z.y+z.h-EPS&&front+shape.depth>z.y+EPS)front=z.y+z.h
+ return front
+}
+function layout(pipes,c){
+ const per=c.mode===modes[2]?2:1, points=[], errors=[], bad=new Set()
+ const groups=groupsFor(pipes,c)
+ let cursor=0,max=0
+ const shapes=c.count.map((n,r)=>{
+   const row=rowShape(groups.slice(cursor,cursor+n),r,c)
+   cursor+=n
+   max=Math.max(max,row.len)
+   if(c.limit&&row.a.length>c.limit)errors.push('Rang '+(r+1)+' au-delà du maximum')
+   if(!row.a.length)errors.push('Rang '+(r+1)+' vide')
+   return row
+ })
  const centers=[]
  let front=c.my
- for(let r=depths.length-1;r>=0;r--){
-   const depth=depths[r]
-   for(const z of bands)if(front<z.y+z.h&&front+depth>z.y)front=z.y+z.h
-   centers[r]=front+depth/2
-   front+=depth+c.vertical
+ for(let r=shapes.length-1;r>=0;r--){
+   front=placeFront(front,shapes[r])
+   centers[r]=front+shapes[r].depth/2
+   front+=shapes[r].depth+c.vertical
  }
- if(bands.length)total=front-c.vertical-c.my
+ const minD=front-c.vertical+c.my
+ const shift=c.zones.some(z=>z.h&&(z.band||c.avoid&&z.w))?0:(c.D-minD)/2
+ shapes.forEach((shape,r)=>shape.a.forEach((g,j)=>{
+   const x=shape.centers[j]
+   g.pair.forEach((p,b)=>points.push({...p,r:r+1,b,x:b?c.W-x:x,y:centers[r]+shift}))
+ }))
+ if(cursor<groups.length)errors.push((pipes.length-points.length)+' tuyau(x) sans place')
  let conflicts=0
  points.forEach(p=>{
-   p.y=bands.length?centers[p.r-1]:c.D-(p.y+(c.D-total)/2)
-   let w=Math.max(p.largeur,p.bouchon),d=Math.max(p.profondeur,p.bouchon)
+   const w=Math.max(p.largeur,p.bouchon),d=Math.max(p.profondeur,p.bouchon)
    if(c.zones.some(z=>{
+     if(!z.h||(!z.band&&!z.w))return false
      const x=z.band?0:p.b?c.W-z.x-z.w:z.x, end=z.band?c.W:x+z.w
-     const hits=(a,b,l,h)=>a+l/2>x+1e-7&&a-l/2<end-1e-7&&b+h/2>z.y+1e-7&&b-h/2<z.y+z.h-1e-7
+     const hits=(a,b,l,h)=>a+l/2>x+EPS&&a-l/2<end-EPS&&b+h/2>z.y+EPS&&b-h/2<z.y+z.h-EPS
      return hits(p.x+p.dx,p.y+p.dy,w,d)||hits(p.x,p.y,p.percage,p.percage)
    })){bad.add(p.id);conflicts++}
-   if(Math.min(p.x+p.dx,c.W-p.x-p.dx)<w/2+c.mx-1e-7||Math.min(p.y+p.dy,c.D-p.y-p.dy)<d/2+c.my-1e-7||Math.min(p.x-c.mx,c.W-p.x-c.mx,p.y-c.my,c.D-p.y-c.my)<p.percage/2-1e-7)bad.add(p.id)
+   if(Math.min(p.x+p.dx,c.W-p.x-p.dx)<w/2+c.mx-EPS||Math.min(p.y+p.dy,c.D-p.y-p.dy)<d/2+c.my-EPS||Math.min(p.x-c.mx,c.W-p.x-c.mx,p.y-c.my,c.D-p.y-c.my)<p.percage/2-EPS)bad.add(p.id)
  })
  if(bad.size)errors.push(bad.size+' en conflit dont '+conflicts+' en zone interdite')
- if(total+2*c.my>c.D+1e-7||max+2*c.mx>c.W+1e-7)errors.push('Surface insuffisante')
- return {points,per,rows,errors,bad,minW:Math.ceil(max+2*c.mx),minD:Math.ceil(total+2*c.my)}
+ if(minD>c.D+EPS||max+2*c.mx>c.W+EPS)errors.push('Surface insuffisante')
+ return {points,per,rows:shapes.map(s=>s.a.length),errors,bad,minW:Math.ceil(max+2*c.mx-EPS),minD:Math.ceil(minD-EPS),gaps:shapes.flatMap(s=>s.gaps)}
 }
