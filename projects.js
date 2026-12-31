@@ -6,6 +6,7 @@ function updateMenu(){
  select.replaceChildren()
  for(const [name,data] of library){
    const active=name===catalogName
+   if(active&&data!==csv(pipes))select.add(new Option(name+' · original local','/original'))
    const label=name+(active&&data!==csv(pipes)?' *':'')+' · '+(active?pipes.length:data.split('\n').length-1)
    select.add(new Option(label,name,false,active))
  }
@@ -33,6 +34,7 @@ function activate(name,list){
 }
 function chooseCatalog(value){
  $('catalog').value=catalogName
+ if(value==='/original')return activate(catalogName,parse(library.get(catalogName)))
  if(!value)return openFile(true)
  if(value==='/download')return download(catalogName+'.csv','\ufeff'+csv(pipes),'text/csv')
  if(library.has(value))activate(value,parse(library.get(value)))
@@ -155,7 +157,10 @@ async function encodeProject(p){
  })
  const payload=[delta]
  if(p.name!==defaultName||p.data!==baseCSV)payload.push(p.name)
- if(p.data!==baseCSV){
+ if(p.name!==defaultName){
+   // Un catalogue importé doit être autonome même si le CSV de référence évolue.
+   payload.push(p.data.split('\n'))
+ }else if(p.data!==baseCSV){
    const lines=baseCSV.split('\n')
    const rows=p.data.split('\n').map((line,i)=>line===lines[i]?null:line)
    payload.push(rows)
@@ -248,7 +253,7 @@ async function startApp(){
  try{for(const [name,data] of JSON.parse(localStorage.getItem(storageKey)||'[]')){
    if(typeof name==='string')remember(name,csv(parse(data)),false)
  }}catch{}
- window.addEventListener('hashchange',()=>{if(location.hash)loadHash()})
+ window.addEventListener('hashchange',()=>{if(location.hash)loadHash();else applyProject({c:defaults})})
  if(location.hash)await loadHash()
  else refresh()
 }

@@ -89,5 +89,11 @@
  verify(JSON.stringify(layout(data,validated(shared.c)).points)===JSON.stringify(smooth.points))
  const old='#org1='+base64url(new TextEncoder().encode(JSON.stringify({c:base})))
  verify(validated((await decodeProject(old)).c).W===900)
+ const custom={c:base,name:'Bourdon 8 pieds',data:csv(data.slice(0,13))}
+ const second={...custom,data:csv(data.slice(0,13).map(p=>({...p,hauteur:p.hauteur+10})))}
+ for(const example of [custom,second]){
+   const decoded=await decodeProject(await encodeProject(example))
+   verify(decoded.name===example.name&&decoded.data===example.data)
+ }
  return checks
 })()
