@@ -16,7 +16,7 @@ function parse(txt){
   return p
  })
 }
-let otherConfig=null,pipes=parse(raw),c={alignEnds:false,stagger:false,offset:15,smooth:false,sort:0,zones:[],W:900,D:450,mx:25,my:20,vertical:20,gap:12,rate:25,mode:modes[0],order:orders[0],space:spaces[0],priority:priorities[0],limit:0,avoid:false,count:[10,11,13,17,22],gaps:[12,12,12,12,12]},model,sel=1,view=0,zoom=1,pan=[0,0],drawBodies=true,notes=true,cleanup=()=>{}
+let otherConfig=null,pipes=parse(raw),c={links:[],moves:[],alignEnds:false,stagger:false,offset:15,smooth:false,sort:0,zones:[],W:900,D:450,mx:25,my:20,vertical:20,gap:12,rate:25,mode:modes[0],order:orders[0],space:spaces[0],priority:priorities[0],limit:0,avoid:false,count:[10,11,13,17,22],gaps:[12,12,12,12,12]},model,sel=1,view=0,zoom=1,pan=[0,0],drawBodies=true,notes=true,cleanup=()=>{}
 const defaults=structuredClone(c)
 let showInfo=false
 function slots(){return Math.ceil(pipes.length/(c.mode===modes[2]?2:1))}
@@ -44,6 +44,7 @@ function controls(open=false){
  <label><input type="checkbox" ${c.sort?'checked':''} onchange="c.sort=+this.checked;render()"> Trier par hauteur décroissante</label>
  <div class="grid"><label>Rangs<input id="ranks" type="number" min="1" max="${slots()}" value="${c.count.length}" onchange="resizeRows(this)"></label><label>Max. par rang<input id="limit" type="number" min="1" max="${MAX_PIPES}" value="${c.limit||''}" placeholder="Libre" onchange="resizeRows(this)"></label></div>
  <details ${open||c.space===spaces[3]?'open':''}><summary>Régler chaque rang</summary><small>Depuis l’arrière · capacité / écart en mm</small><div id="rows"></div></details></section>
+ ${placementControls()}
  <section><h3><em>03</em>Espacement libre</h3>${select('space','Entre les tuyaux',spaces)}
  ${c.space===spaces[2]?field('rate','% de la largeur moyenne'):c.space===spaces[3]?'':field('gap',c.space===spaces[0]?'Minimum horizontal (mm)':'Écart horizontal (mm)')}
  ${field('vertical','Entre les rangs (mm)')}<small>Les écarts sont mesurés entre les enveloppes. Les marges protègent le corps et le trou.</small></section>
@@ -81,7 +82,8 @@ function change(el,k){
  const was=c.mode===modes[2]
  c[k]=el.value
  if(was!==(c.mode===modes[2])){
-   const previous={count:c.count,gaps:c.gaps,W:c.W,D:c.D,limit:c.limit}
+   const previous={count:c.count,gaps:c.gaps,W:c.W,D:c.D,limit:c.limit,moves:c.moves,links:c.links}
+   c.moves=[];c.links=[]
    if(otherConfig)Object.assign(c,otherConfig)
    else{
      c.count=c.count.map(n=>was?Math.min(MAX_PIPES,2*n):Math.ceil(n/2))
@@ -120,13 +122,13 @@ function render(){
  markVariant()
  cleanup();cleanup=()=>{}
  model=layout(pipes,c)
- $('min').textContent='Minimum par sommier · '+model.minW+' × '+model.minD+' mm'
+ $('min').textContent='Minimum avant ajustements · '+model.minW+' × '+model.minD+' mm'
  $('nav').innerHTML=['Plan 2D','Rendu 3D','Coordonnées','Tuyaux','Variantes'].map((s,j)=>`<button class="${view===j?'active':''}" onclick="view=${j};render()">${s}</button>`).join('')+(view===0?`<i></i><label><input type="checkbox" ${drawBodies?'checked':''} onchange="drawBodies=this.checked;render()"> Corps</label><label><input type="checkbox" ${notes?'checked':''} onchange="notes=this.checked;render()"> Notes</label>`:'')
  const missing=pipes.filter(p=>!p.percage).length
  $('status').innerHTML=view===4?'Étude · Cotes en mm par sommier · Sections estimées à vérifier':`<strong class="${model.errors.length?'fail':''}">${model.points.length} / ${pipes.length} placés · ${model.errors.join(' · ')||'Marges respectées'}</strong><i></i><span class="warn">Étude · sections estimées${missing?' · '+missing+' Ø à saisir':''}</span>`
  const p=model.points.find(p=>p.id===sel)||model.points[0]
  $('info').hidden=!showInfo||view===4
- $('info').innerHTML=`<b>${p.note.replace('#','♯')}</b> ${p.matiere} · R${p.r} ${model.per===2?p.cote:''}<span>X &nbsp;${fmt(p.x)}</span><span>Y &nbsp;${fmt(p.y)}</span><span>Ø trou &nbsp;${p.percage||'—'}</span><span>Corps &nbsp;${p.largeur} × ${p.profondeur}</span><i></i><button onclick="edit(${p.id})">Modifier</button><button aria-label="Masquer la fiche" onclick="showInfo=false;render()">×</button>`
+ $('info').innerHTML=`<b>${p.note.replace('#','♯')}</b> ${p.matiere} · R${p.r} ${model.per===2?p.cote:''}<span>X &nbsp;${fmt(p.x)}</span><span>Y &nbsp;${fmt(p.y)}</span><span>Ø trou &nbsp;${p.percage||'—'}</span><span>Corps &nbsp;${p.largeur} × ${p.profondeur}</span><i></i><button onclick="positionEditor(${p.id})">${p.fixed?'Position fixée':'Position X/Y'}</button><button onclick="edit(${p.id})">Modifier</button><button aria-label="Masquer la fiche" onclick="showInfo=false;render()">×</button>`
  $('stage').innerHTML=''
  if(document.querySelector('main').classList.contains('settings')&&matchMedia('(max-width:850px)').matches)return
  if(view===0)plan()
@@ -145,12 +147,13 @@ function plan(){
  ${text(W/2,-30*u,W+' mm')}${(b?'':text(-45*u,D/2,D))}${text(0,D+20*u,'0,0',11)}${text(W/2,D+26*u,(model.per===2?(b?'UT ♯ · ':'UT · '):'')+'AVANT',12)}`
  for(const z of c.zones)svg+=`<rect x="${z.band?0:b?W-z.x-z.w:z.x}" y="${D-z.y-z.h}" width="${z.band?W:z.w}" height="${z.h}" fill="#d14a38" fill-opacity=".18" stroke="#cf5748" stroke-dasharray="4 3"/>`
  for(const r of new Set(model.points.filter(p=>p.b===b).map(p=>p.r))){
- let y=D-model.points.find(p=>p.r===r).y
+ const first=model.points.find(p=>p.r===r)
+ let y=D-(first.rowY??first.y)
  svg+=`<path d="M0 ${y}H${W}" stroke="#dce4e6" stroke-width="${u}"/>`+text(W+19*u,y+4*u,'R'+r,11)
  }
  for(const p of model.points.filter(p=>p.b===b)){
  const x=p.x,y=D-p.y,w=Math.max(p.largeur,p.bouchon),d=Math.max(p.profondeur,p.bouchon),wood=p.matiere==='Bois'
- const col=model.bad.has(p.id)?'#d02f28':showInfo&&p.id===sel?'#096e68':wood?'#ae6a31':'#527790'
+ const col=model.bad.has(p.id)?'#d02f28':showInfo&&p.id===sel?'#096e68':p.fixed?'#8655ad':wood?'#ae6a31':'#527790'
  svg+=`<g data-id="${p.id}" stroke="${col}" stroke-width="${u}" fill="${col}" fill-opacity="${showInfo&&p.id===sel?.46:.18}"><title>${p.note} · X ${fmt(x)} · Y ${fmt(p.y)} mm</title>
  ${drawBodies?`<rect x="${x+p.dx-w/2}" y="${y-p.dy-d/2}" width="${w}" height="${d}" rx="${wood?1:w/2}"/>`:''}
  <circle cx="${x}" cy="${y}" r="${p.percage/2}" fill="#fff" fill-opacity="1"/><path d="M${x-4*u} ${y}h${8*u}M${x} ${y-4*u}v${8*u}" stroke-width="${1.4*u}"/>
@@ -159,22 +162,18 @@ function plan(){
  }
  svg+='</g>'
  }
- $('stage').innerHTML=`<svg xmlns="http://www.w3.org/2000/svg">${svg}</svg><div class="tools"><button onclick="scaleBy(.8)">−</button><button onclick="zoom=1;pan=[0,0];plan()">Recentrer</button><button onclick="scaleBy(1.25)">+</button></div><div class="legend"><span class="dot" style="background:#bf8148"></span> Bois　<span class="dot" style="background:#688ca4"></span> Métal　＋ Axe　┄ Marge　·　mm</div>`
+ $('stage').innerHTML=`<svg xmlns="http://www.w3.org/2000/svg">${svg}</svg><div class="tools"><button id="dragLabel" class="${moving?'active':''}" aria-pressed="${moving}" onclick="moving=!moving;plan()">${moving?'Déplacement actif':'Déplacer'}</button><button onclick="scaleBy(.8)">−</button><button onclick="zoom=1;pan=[0,0];plan()">Recentrer</button><button onclick="scaleBy(1.25)">+</button></div><div class="legend"><span class="dot" style="background:#bf8148"></span> Bois　<span class="dot" style="background:#688ca4"></span> Métal　＋ Axe　┄ Marge　·　mm</div>`
  const el=$('stage').firstChild
  function box(){let w=(full+150*u)/zoom,h=(c.D+190*u)/zoom;el.setAttribute('viewBox',[(full-w)/2+pan[0],(c.D-h)/2+pan[1],w,h].join(' '))}
  box()
- let start
- el.onpointerdown=e=>{start=[e.clientX,e.clientY,...pan,e.target.closest('[data-id]')];el.setPointerCapture(e.pointerId)}
- el.onpointermove=e=>{if(!start)return;if(e.pointerType==='touch'&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<12)return;let s=el.getScreenCTM().a;pan=[start[2]-(e.clientX-start[0])/s,start[3]-(e.clientY-start[1])/s];box()}
- el.onpointerup=e=>{if(start&&start[4]&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<(e.pointerType==="touch"?12:4)){showInfo=true;sel=+start[4].dataset.id;render()}start=null}
- el.onpointercancel=()=>start=null
+ planGestures(el,box)
  el.onwheel=e=>{e.preventDefault();scaleBy(e.deltaY>0?.9:1.1)}
 }
 function scaleBy(a){zoom=Math.min(15,Math.max(.25,zoom*a));plan()}
 function table(data){
  let cols=data?['N°','Note','Matière','Larg.','Prof.','Haut.','Pied','Chem.','Ø bouchon','OP','OT','Ø trou','ΔX','ΔY','Section','Hauteur']:['Sommier','Rang','N°','Note','X (mm)','Y (mm)','Ø trou (mm)']
  let rows=data?pipes:model.points.slice().sort((a,b)=>a.b-b.b||a.r-b.r||a.x-b.x)
- $('stage').innerHTML='<div class="sheet"><table><thead><tr><th class="mobileEdit">Édition</th>'+cols.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(p=>'<tr onclick="edit('+p.id+')"><td class="mobileEdit"><button type="button" aria-label="Modifier '+p.note+'">Modifier</button></td>'+(data?[p.id,p.note,p.matiere,...numeric.map(k=>p[k]||'—'),p.source_section,p.source_hauteur]:[model.per===2?p.cote:'Unique',p.r,p.id,p.note,fmt(p.x),fmt(p.y),p.percage||'—']).map(x=>'<td>'+escapeText(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
+ $('stage').innerHTML='<div class="sheet"><table><thead><tr><th class="mobileEdit">Édition</th>'+cols.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(p=>'<tr onclick="'+(data?'edit':'positionEditor')+'('+p.id+')"><td class="mobileEdit"><button type="button" aria-label="Modifier '+p.note+'">Modifier</button></td>'+(data?[p.id,p.note,p.matiere,...numeric.map(k=>p[k]||'—'),p.source_section,p.source_hauteur]:[model.per===2?p.cote:'Unique',p.r,p.id,p.note,fmt(p.x),fmt(p.y),p.percage||'—']).map(x=>'<td>'+escapeText(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
 }
 function modal(html,editor=false){
  const dialog=$('modal')

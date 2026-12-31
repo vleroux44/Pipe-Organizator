@@ -27,6 +27,7 @@ function remember(name,data,persist=true){
  return unique
 }
 function activate(name,list){
+ otherConfig=null;c.moves=[];c.links=[]
  if(pipes.length!==list.length){
    pipes=list;otherConfig=null;c.limit=0;resetRows(c.count.length)
  }else pipes=list
@@ -50,7 +51,10 @@ function validated(q){
    !Array.isArray(q.zones)||q.zones.length>1000||!q.zones.every(z=>typeof z.band==='boolean'&&['x','y','w','h'].every(k=>valid(z[k])))||
    (q.limit!==undefined&&q.limit!==0&&!positive(q.limit)))throw Error('Réglages incompatibles.')
  if(!valid(q.offset??15))throw Error("Décalage invalide")
- return {alignEnds:!!q.alignEnds,stagger:!!q.stagger,offset:q.offset??15,smooth:!!q.smooth,sort:+!!q.sort,zones:q.zones.map(({band,x,y,w,h})=>({band,x,y,w,h})),W:q.W,D:q.D,
+ const links=q.links??[],moves=q.moves??[]
+ const rows=(list,length)=>Array.isArray(list)&&list.length<=MAX_PIPES&&list.every(a=>Array.isArray(a)&&a.length===length&&positive(a[0])&&a.every(Number.isFinite))
+ if(!rows(links,5)||!rows(moves,3)||links.some(a=>!positive(a[1])||![0,1].includes(a[2])||!Number.isInteger(a[4])||Math.abs(a[4])>128))throw Error('Placement invalide')
+ return {links,moves,alignEnds:!!q.alignEnds,stagger:!!q.stagger,offset:q.offset??15,smooth:!!q.smooth,sort:+!!q.sort,zones:q.zones.map(({band,x,y,w,h})=>({band,x,y,w,h})),W:q.W,D:q.D,
    mx:q.mx,my:q.my,vertical:q.vertical,gap:q.gap,rate:q.rate,mode:q.mode,order:q.order,space:q.space,
    priority:priorities.includes(q.priority)?q.priority:priorities[0],limit:q.limit||0,avoid:!!q.avoid,count:q.count,gaps:q.gaps}
 }
@@ -147,7 +151,7 @@ async function transform(bytes,stream){
 }
 // Ordre stable des champs du format o2. Les valeurs omises reprennent
 // les réglages initiaux de cette version.
-const shareFields='W D mx my vertical gap rate count gaps mode order space priority sort limit avoid zones stagger offset smooth alignEnds'.split(' ')
+const shareFields='W D mx my vertical gap rate count gaps mode order space priority sort limit avoid zones stagger offset smooth alignEnds links moves'.split(' ')
 const choices={mode:modes,order:orders,space:spaces,priority:priorities}
 async function encodeProject(p){
  const delta=[]

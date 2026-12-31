@@ -125,5 +125,16 @@
    }
  }
  verify(await encodeProject({c:defaults,data:baseCSV,name:defaultName})==='#o2=W1tdXQ')
+ const manual={...defaults,W:1200,D:580,count:[4,3,5],gaps:[12,12,12],links:[[1,3,1,0,0],[2,1,1,0,0]],moves:[[8,105,475]]}
+ const adjusted=layout(data.slice(0,12),manual)
+ const point=id=>adjusted.points.find(p=>p.id===id)
+ verify(point(8).x===105&&point(8).y===475)
+ verify(point(1).x===(point(8).x+point(9).x)/2)
+ verify(point(5).x===(point(1).x+point(2).x)/2)
+ verify(layout(data.slice(0,12),{...manual,links:[...manual.links,[3,2,0,0,0]]}).errors.some(e=>e.includes('circulaires')))
+ const clash=layout(data.slice(0,12),{...manual,moves:[[1,100,100],[2,100,100]]})
+ verify(clash.bad.has(1)&&clash.bad.has(2))
+ const saved=validated((await decodeProject(await encodeProject({c:manual,data:baseCSV,name:defaultName}))).c)
+ verify(JSON.stringify(layout(data.slice(0,12),saved).points)===JSON.stringify(adjusted.points))
  return checks
 })()

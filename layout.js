@@ -234,6 +234,7 @@ function layout(pipes,c){
    g.pair.forEach((p,b)=>points.push({...p,r:r+1,b,x:b?c.W-shape.mirror[j]:x,y:centers[r]+shift}))
  }))
  if(cursor<groups.length)errors.push((pipes.length-points.length)+' tuyau(x) sans place')
+ const customGaps=(c.moves?.length||c.links?.length)?placeCustom(points,c,per,errors,bad):null
  let conflicts=0
  points.forEach(p=>{
    const w=Math.max(p.largeur,p.bouchon),d=Math.max(p.profondeur,p.bouchon)
@@ -247,5 +248,5 @@ function layout(pipes,c){
  })
  if(bad.size)errors.push(bad.size+' en conflit dont '+conflicts+' en zone interdite')
  if(minD>c.D+EPS||max+2*c.mx>c.W+EPS)errors.push('Surface insuffisante')
- return {points,per,rows:shapes.map(s=>s.a.length),errors,bad,minW:Math.ceil(max+2*c.mx-EPS),minD:Math.ceil(minD-EPS),gaps:shapes.flatMap(s=>s.gaps)}
+ return {points,per,rows:shapes.map(s=>s.a.length),errors,bad,minW:Math.ceil(max+2*c.mx-EPS),minD:Math.ceil(minD-EPS),gaps:customGaps??shapes.flatMap(s=>s.gaps)}
 }
