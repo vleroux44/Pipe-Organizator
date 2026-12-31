@@ -28,11 +28,19 @@ Pour ajuster automatiquement les écarts, choisir **Réparti**. Le calcul minimi
 
 **Grands aux extrémités** place le plus haut à gauche, le suivant à droite, puis continue vers le milieu. **Grands au centre** inverse la progression. Ce tri porte sur les hauteurs à l’intérieur de chaque rang. Le tri décroissant optionnel intervient avant la constitution des rangs. En mode réuni, les côtés restent groupés. Avec deux sommiers, chaque paire est classée d’après le plus haut des deux tuyaux et les axes restent en miroir.
 
+### Déplacement des rangs et dérogations
+
+Sur le plan 2D, activer **Rang** puis faire glisser un tuyau pour déplacer son rang sur ce sommier. Pour saisir des cotes, utiliser **Placement des rangs → Position X/Y des rangs**. X est un décalage par rapport au placement calculé, Y est la distance absolue depuis le bord avant. Sur deux modules, choisir Ut, Ut♯ ou les deux en miroir. Les tuyaux fixés individuellement restent à leurs coordonnées. **Libérer ce rang** rétablit le calcul automatique.
+
+**Examiner les conflits** permet d’accepter individuellement ou ensemble les chevauchements d’enveloppes, écarts réduits, dépassements des marges et surplombs de zones interdites. Une dérogation apparaît en orange et reste signalée dans les exports. Les conflits non acceptés restent rouges. Une modification des positions ou des dimensions concernées remet la dérogation en question. Les liens et les fichiers JSON conservent les dérogations.
+
+Les enveloppes sont des projections en plan. Le jeu réel dépend des hauteurs, des embases et des pièces saillantes. Vérifier le montage avant perçage. Les axes ou perçages hors plateau, dans une zone interdite ou superposés restent bloquants. Sans diamètre saisi, le contrôle du perçage porte uniquement sur son axe.
+
 ### Alignement personnalisé et placement manuel
 
 Dans **Relier deux rangs**, choisir le rang à déplacer puis sa référence, même non adjacente. Par exemple, avec quatre places en R1 et cinq en R3, choisir R1, R3 et Quinconce. Les quatre axes de R1 suivent les milieux des intervalles de R3. Le mode « Sur les mêmes axes » reprend les centres directement. Le décalage en places sélectionne les intervalles voisins et le décalage en mm affine la position. Si les effectifs diffèrent, les places sont centrées, avec prolongement du pas aux extrémités si nécessaire. Sur deux modules, chaque côté utilise ses propres axes, dans le sens inverse côté ut♯.
 
-Dans le **Plan 2D**, activer **Déplacer** et faire glisser un tuyau. Le fond reste déplaçable. Pour une saisie précise, sélectionner le tuyau puis **Position X/Y**, ou ouvrir sa ligne dans **Coordonnées**. Les coordonnées sont absolues dans le sommier, le rang d’origine reste inchangé. Le tuyau fixé, en violet, garde sa position lors des recalculs. Son éventuel vis-à-vis reste indépendant. Les règles suivent les axes de référence par ordre horizontal.
+Dans le **Plan 2D**, activer **Tuyau** et faire glisser un tuyau. Le fond reste déplaçable. Pour une saisie précise, sélectionner le tuyau puis **Position X/Y**, ou ouvrir sa ligne dans **Coordonnées**. Les coordonnées sont absolues dans le sommier, le rang d’origine reste inchangé. Le tuyau fixé, en violet, garde sa position lors des recalculs. Son éventuel vis-à-vis reste indépendant. Les règles suivent les axes de référence par ordre horizontal.
 
 Les positions manuelles priment sur les règles, qui priment sur le placement automatique. La commande **Rétablir la position calculée** libère un tuyau. Le panneau permet aussi de libérer toutes les positions ou de supprimer une règle. Le contrôle final signale les conflits mais ne déplace pas les voisins pour les résoudre. Le minimum affiché correspond au calcul avant ajustements. Les réglages sont inclus dans le lien et le JSON. Changer de catalogue réinitialise ces placements.
 

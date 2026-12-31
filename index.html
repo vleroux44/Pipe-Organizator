@@ -417,32 +417,56 @@ function layout(pipes,c){
    g.pair.forEach((p,b)=>points.push({...p,r:r+1,b,x:b?c.W-shape.mirror[j]:x,y:centers[r]+shift}))
  }))
  if(cursor<groups.length)errors.push((pipes.length-points.length)+' tuyau(x) sans place')
- const customGaps=(c.moves?.length||c.links?.length)?placeCustom(points,c,per,errors,bad):null
- let conflicts=0
- points.forEach(p=>{
+ const warn=new Set(),issues=[],accepted=new Set(c.accepted),hard=new Set()
+ function issue(reason,...affected){
+   // La dérogation ne vaut que pour cette géométrie.
+   const key=JSON.stringify([reason,...affected.map(p=>[p.id,p.b,p.r,num(p.x),num(p.y),p.largeur,p.profondeur,p.bouchon,p.dx,p.dy,p.percage])])
+   const ok=accepted.has(key)
+   const label=reason+' · '+affected.map(p=>'R'+p.r+' '+p.note).join(' / ')
+   issues.push({key,label,accepted:ok})
+   for(const p of affected)(ok?warn:bad).add(p.id)
+ }
+ const customGaps=(c.moves?.length||c.links?.length||c.positions?.length)?placeCustom(points,c,per,errors,issue):null
+ points.forEach((p,i)=>{
    const w=Math.max(p.largeur,p.bouchon),d=Math.max(p.profondeur,p.bouchon)
-   if(c.zones.some(z=>{
-     if(!z.h||(!z.band&&!z.w))return false
+   const radius=p.percage/2
+   if(Math.min(p.x,c.W-p.x,p.y,c.D-p.y)<radius-EPS)hard.add(p.id)
+   for(const q of points.slice(i+1)){
+     if(q.b!==p.b)continue
+     const dist=Math.hypot(p.x-q.x,p.y-q.y)
+     if(dist<EPS||dist<radius+q.percage/2-EPS){hard.add(p.id);hard.add(q.id)}
+   }
+   for(const z of c.zones){
+     if(!z.h||(!z.band&&!z.w))continue
      const x=z.band?0:p.b?c.W-z.x-z.w:z.x, end=z.band?c.W:x+z.w
-     const hits=(a,b,l,h)=>a+l/2>x+EPS&&a-l/2<end-EPS&&b+h/2>z.y+EPS&&b-h/2<z.y+z.h-EPS
-     return hits(p.x+p.dx,p.y+p.dy,w,d)||hits(p.x,p.y,p.percage,p.percage)
-   })){bad.add(p.id);conflicts++}
-   if(Math.min(p.x+p.dx,c.W-p.x-p.dx)<w/2+c.mx-EPS||Math.min(p.y+p.dy,c.D-p.y-p.dy)<d/2+c.my-EPS||Math.min(p.x-c.mx,c.W-p.x-c.mx,p.y-c.my,c.D-p.y-c.my)<p.percage/2-EPS)bad.add(p.id)
+     const distance=Math.hypot(Math.max(0,x-p.x,p.x-end),Math.max(0,z.y-p.y,p.y-z.y-z.h))
+     if(distance<radius-EPS||(p.x>x&&p.x<end&&p.y>z.y&&p.y<z.y+z.h))hard.add(p.id)
+     else if(p.x+p.dx+w/2>x+EPS&&p.x+p.dx-w/2<end-EPS&&p.y+p.dy+d/2>z.y+EPS&&p.y+p.dy-d/2<z.y+z.h-EPS)
+       issue('Corps en zone interdite ('+x+', '+z.y+', '+(end-x)+', '+z.h+')',p)
+   }
+   if(Math.min(p.x+p.dx,c.W-p.x-p.dx)<w/2+c.mx-EPS||Math.min(p.y+p.dy,c.D-p.y-p.dy)<d/2+c.my-EPS||Math.min(p.x-c.mx,c.W-p.x-c.mx,p.y-c.my,c.D-p.y-c.my)<radius-EPS)
+     issue('Marge réduite ('+[c.W,c.D,c.mx,c.my].join(', ')+')',p)
  })
- if(bad.size)errors.push(bad.size+' en conflit dont '+conflicts+' en zone interdite')
- if(minD>c.D+EPS||max+2*c.mx>c.W+EPS)errors.push('Surface insuffisante')
- return {points,per,rows:shapes.map(s=>s.a.length),errors,bad,minW:Math.ceil(max+2*c.mx-EPS),minD:Math.ceil(minD-EPS),gaps:customGaps??shapes.flatMap(s=>s.gaps)}
+ for(const id of hard)bad.add(id)
+ if(hard.size)errors.push(hard.size+' axe(s) ou perçage(s) hors plateau, en zone interdite ou superposés')
+ const pending=issues.filter(a=>!a.accepted).length
+ if(pending)errors.push(pending+' conflit(s) à examiner')
+ if(!customGaps&&!issues.length&&(minD>c.D+EPS||max+2*c.mx>c.W+EPS))errors.push('Surface insuffisante')
+ return {points,per,rows:shapes.map(s=>s.a.length),errors,bad,warn,issues,minW:Math.ceil(max+2*c.mx-EPS),minD:Math.ceil(minD-EPS),gaps:customGaps??shapes.flatMap(s=>s.gaps)}
 }
 
 // [rang cible, rang de référence, 0 = axes / 1 = milieux, décalage en mm, décalage en places]
 // Les axes ut# sont lus de droite à gauche pour préserver le miroir.
-function placeCustom(points,c,per,errors,bad){
+function placeCustom(points,c,per,errors,issue){
  const rules=new Map(c.links.map(rule=>[rule[0],rule]))
  const fixed=new Map(c.moves.map(([id,x,y])=>[id,{x,y}]))
  const gaps=[]
- let tight=false
+
  for(const p of points){
-   p.rowY=p.y
+   const pos=c.positions.find(a=>a[0]===p.r&&a[1]===p.b)
+   p.rowShift=pos?.[2]??0
+   p.rowY=p.y=pos?.[3]??p.y
+   if(!rules.has(p.r))p.x+=p.rowShift
    if(fixed.has(p.id))Object.assign(p,fixed.get(p.id),{fixed:true})
  }
  for(let b=0;b<per;b++){
@@ -469,7 +493,7 @@ function placeCustom(points,c,per,errors,bad){
          if(p.fixed)return
          const i=j+start
          const x=(mid?(at(i)+at(i+1))/2:at(i))+offset
-         p.x=b?c.W-x:x
+         p.x=(b?c.W-x:x)+p.rowShift
        })
      }
      active.delete(r);done.add(r)
@@ -484,15 +508,15 @@ function placeCustom(points,c,per,errors,bad){
    ]
    for(let i=0;i<board.length;i++)for(const q of board.slice(i+1)){
      const p=board[i]
-     if(!p.fixed&&!q.fixed&&!rules.has(p.r)&&!rules.has(q.r))continue
+     if(!c.positions.length&&!p.fixed&&!q.fixed&&!rules.has(p.r)&&!rules.has(q.r))continue
      const collision=bounds(p).some(([x,y,w,h])=>bounds(q).some(([u,v,l,d])=>
        Math.abs(x-u)<(w+l)/2-EPS&&Math.abs(y-v)<(h+d)/2-EPS))
-     if(collision){bad.add(p.id);bad.add(q.id)}
+     if(collision)issue('Enveloppes superposées',p,q)
      const half=(width(p)+width(q))/2
      const gap=c.space===spaces[2]?half*c.rate/100:c.space===spaces[3]?c.gaps[p.r-1]:c.gap
      const freeX=Math.abs(p.x+p.dx-q.x-q.dx)-half
      const freeY=Math.abs(p.y+p.dy-q.y-q.dy)-(depth(p)+depth(q))/2
-     if(!collision&&(p.r===q.r?freeX<gap-EPS&&freeY<0:freeX<0&&freeY<c.vertical-EPS))tight=true
+     if(!collision&&(p.r===q.r?freeX<gap-EPS&&freeY<0:freeX<0&&freeY<c.vertical-EPS))issue('Écart insuffisant ('+fmt(p.r===q.r?gap:c.vertical)+' mm)',p,q)
    }
    for(const row of rows){
      row.sort((p,q)=>p.x-q.x)
@@ -502,14 +526,16 @@ function placeCustom(points,c,per,errors,bad){
      })
    }
  }
- if(bad.size)errors.push('Chevauchement de tuyaux')
- if(tight)errors.push("Écart inférieur au réglage")
+
  return gaps
 }
 
 let moving=false
 function placementControls(){
- return `<section><h3>Alignement personnalisé</h3>
+ return `<section><h3>Placement des rangs</h3>
+ <button onclick="rowEditor()">Position X/Y des rangs</button>
+ ${c.positions.length?`<small>${c.positions.map(([r,b,x,y])=>'R'+r+(c.mode===modes[2]?(b?' ut♯':' ut'):'')+' · ΔX '+fmt(x)+' · Y '+(y===null?'auto':fmt(y))).join('<br>')}</small><button onclick="c.positions=[];refresh()">Libérer tous les rangs</button>`:''}
+ <div id="reviewControls"></div>
  <button onclick="linkEditor()">Relier deux rangs</button>
  ${c.links.map(([r,ref,mid,x])=>`<div class="rule"><button onclick="linkEditor(${r})">R${r} · ${mid?'Quinconce':'Axes'} sur R${ref} ${x?fmt(x)+' mm':''}</button><button aria-label="Retirer la règle" onclick="c.links=c.links.filter(a=>a[0]!==${r});refresh()">×</button></div>`).join('')}
  <small>Les positions manuelles priment sur les règles. Les écarts automatiques peuvent changer.</small>
@@ -583,6 +609,14 @@ function planGestures(el,box){
    drag.changed=true
    const x=dx/drag.scale,y=dy/drag.scale
    if(moving&&drag.pipe){
+     if(moving==='row'){
+       const p=drag.pipe
+       for(const q of model.points)if(q.r===p.r&&q.b===p.b&&!q.fixed)
+         el.querySelector('[data-id="'+q.id+'"]').setAttribute('transform',`translate(${x} ${y})`)
+       drag.coords=[(p.rowShift??0)+x,(p.rowY??p.y)-y].map(v=>Math.round(v*10)/10)
+       $('dragRow').textContent=drag.coords.map(fmt).join(' / ')+' mm'
+       return
+     }
      drag.node.setAttribute('transform',`translate(${x} ${y})`)
      drag.coords=[drag.pipe.x+x,drag.pipe.y-y].map(v=>Math.round(v*10)/10)
      $('dragLabel').textContent=drag.coords.map(fmt).join(' / ')+' mm'
@@ -592,11 +626,74 @@ function planGestures(el,box){
    if(!drag||drag.id!==e.pointerId)return
    const {pipe,coords,changed}=drag
    drag=null
-   if(coords)setPosition(pipe.id,...coords)
+   if(coords&&moving==='row'){
+     c.positions=c.positions.filter(a=>a[0]!==pipe.r||a[1]!==pipe.b)
+     c.positions.push([pipe.r,pipe.b,...coords])
+     controls($('panel').querySelector('details').open)
+     render()
+   }else if(coords)setPosition(pipe.id,...coords)
    else if(pipe&&!changed){showInfo=true;sel=pipe.id;render()}
  }
  el.onpointercancel=el.onlostpointercapture=e=>{
    if(drag?.id===e.pointerId){drag=null;plan()}
+ }
+}
+
+// Chaque ligne contient le rang, le côté (0 ou 1), la translation X et l'ordonnée absolue.
+function rowEditor(){
+ const options=c.count.map((_,i)=>`<option value="${i+1}">Rang ${i+1}</option>`).join('')
+ modal(`<h2>Position des rangs</h2><form id="rowForm">
+ <div class="grid"><label>Rang<select name="rank">${options}</select></label>
+ ${model.per===2?'<label>Sommier<select name="side"><option value="2">Les deux en miroir</option><option value="0">Ut</option><option value="1">Ut♯</option></select></label>':''}</div>
+ <div class="grid"><label>Décalage X (mm)<input type="number" step="any" name="shift" required></label>
+ <label>Y depuis l’avant (mm)<input type="number" step="any" name="height" placeholder="Automatique"></label></div>
+ <small id="rowHelp"></small>
+ <p>X positif déplace vers la droite. En miroir, saisir les valeurs côté ut. Laisser Y vide pour conserver le calcul automatique. Les tuyaux fixés individuellement restent en place.</p>
+ <button class="main">Appliquer</button><button type="button" id="rowReset">Libérer ce rang</button></form>`)
+ const f=$('rowForm'),fields=f.elements
+ function selection(){
+   const r=+fields.rank.value,b=fields.side?+fields.side.value:0
+   return {r,sides:b===2?[0,1]:[b]}
+ }
+ function load(){
+   const {r,sides}=selection()
+   const pos=c.positions.find(a=>a[0]===r&&a[1]===sides[0])
+   fields.shift.value=pos?.[2]??0
+   fields.height.value=pos?.[3]??''
+   $('rowHelp').textContent=sides.map(b=>{
+     const p=model.points.find(a=>a.r===r&&a.b===b)
+     return (model.per===1?'':b?'Ut♯ ':'Ut ')+(p?'Y actuel '+fmt(p.rowY??p.y)+' mm':'Rang vide')
+   }).join(' · ')
+ }
+ function apply(reset){
+   const {r,sides}=selection()
+   c.positions=c.positions.filter(a=>a[0]!==r||!sides.includes(a[1]))
+   const dx=+fields.shift.value,y=fields.height.value===''?null:+fields.height.value
+   if(!reset&&(dx||y!==null))for(const b of sides)c.positions.push([r,b,b&&sides.length===2?-dx:dx,y])
+   $('modal').close();refresh()
+ }
+ fields.rank.onchange=load
+ if(fields.side)fields.side.onchange=load
+ f.onsubmit=e=>{e.preventDefault();apply(false)}
+ $('rowReset').onclick=()=>apply(true)
+ load()
+}
+function reviewConflicts(){
+ modal(`<h2>Conflits d’encombrement</h2>
+ <p>Cocher les exceptions à accepter. Les enveloppes sont projetées sur le plan. Vérifier en atelier la hauteur des corps et la largeur des embases. Le diamètre de perçage ne décrit pas l’embase.</p>
+ <form id="review"><button type="button" id="allIssues">Tout cocher</button>
+ <button type="button" id="noIssues">Tout décocher</button>
+ <div style="max-height:38dvh;overflow:auto">${model.issues.map((v,i)=>`<label style="padding:6px"><input type="checkbox" name="issue" value="${i}" ${v.accepted?'checked':''}> ${escapeText(v.label)}</label>`).join('')}</div>
+ <small>Les axes et trous hors plateau, en zone interdite ou superposés restent bloquants.</small>
+ <button class="main">Appliquer</button></form>`)
+ const f=$('review')
+ function check(value){for(const input of f.querySelectorAll('input'))input.checked=value}
+ $('allIssues').onclick=()=>check(true)
+ $('noIssues').onclick=()=>check(false)
+ f.onsubmit=e=>{
+   e.preventDefault()
+   c.accepted=new FormData(f).getAll('issue').map(i=>model.issues[i].key)
+   $('modal').close();render()
  }
 }
 
@@ -725,7 +822,7 @@ function parse(txt){
   return p
  })
 }
-let otherConfig=null,pipes=parse(raw),c={links:[],moves:[],alignEnds:false,stagger:false,offset:15,smooth:false,sort:0,zones:[],W:900,D:450,mx:25,my:20,vertical:20,gap:12,rate:25,mode:modes[0],order:orders[0],space:spaces[0],priority:priorities[0],limit:0,avoid:false,count:[10,11,13,17,22],gaps:[12,12,12,12,12]},model,sel=1,view=0,zoom=1,pan=[0,0],drawBodies=true,notes=true,cleanup=()=>{}
+let otherConfig=null,pipes=parse(raw),c={positions:[],accepted:[],links:[],moves:[],alignEnds:false,stagger:false,offset:15,smooth:false,sort:0,zones:[],W:900,D:450,mx:25,my:20,vertical:20,gap:12,rate:25,mode:modes[0],order:orders[0],space:spaces[0],priority:priorities[0],limit:0,avoid:false,count:[10,11,13,17,22],gaps:[12,12,12,12,12]},model,sel=1,view=0,zoom=1,pan=[0,0],drawBodies=true,notes=true,cleanup=()=>{}
 const defaults=structuredClone(c)
 let showInfo=false
 function slots(){return Math.ceil(pipes.length/(c.mode===modes[2]?2:1))}
@@ -791,8 +888,8 @@ function change(el,k){
  const was=c.mode===modes[2]
  c[k]=el.value
  if(was!==(c.mode===modes[2])){
-   const previous={count:c.count,gaps:c.gaps,W:c.W,D:c.D,limit:c.limit,moves:c.moves,links:c.links}
-   c.moves=[];c.links=[]
+   const previous={count:c.count,gaps:c.gaps,W:c.W,D:c.D,limit:c.limit,positions:c.positions,accepted:c.accepted,moves:c.moves,links:c.links}
+   c.positions=[];c.accepted=[];c.moves=[];c.links=[]
    if(otherConfig)Object.assign(c,otherConfig)
    else{
      c.count=c.count.map(n=>was?Math.min(MAX_PIPES,2*n):Math.ceil(n/2))
@@ -831,10 +928,12 @@ function render(){
  markVariant()
  cleanup();cleanup=()=>{}
  model=layout(pipes,c)
+ const review=model.issues.length?`<button onclick="reviewConflicts()">Examiner les conflits (${model.issues.length})</button>`:''
+ $('reviewControls').innerHTML=review
  $('min').textContent='Minimum avant ajustements · '+model.minW+' × '+model.minD+' mm'
  $('nav').innerHTML=['Plan 2D','Rendu 3D','Coordonnées','Tuyaux','Variantes'].map((s,j)=>`<button class="${view===j?'active':''}" onclick="view=${j};render()">${s}</button>`).join('')+(view===0?`<i></i><label><input type="checkbox" ${drawBodies?'checked':''} onchange="drawBodies=this.checked;render()"> Corps</label><label><input type="checkbox" ${notes?'checked':''} onchange="notes=this.checked;render()"> Notes</label>`:'')
  const missing=pipes.filter(p=>!p.percage).length
- $('status').innerHTML=view===4?'Étude · Cotes en mm par sommier · Sections estimées à vérifier':`<strong class="${model.errors.length?'fail':''}">${model.points.length} / ${pipes.length} placés · ${model.errors.join(' · ')||'Marges respectées'}</strong><i></i><span class="warn">Étude · sections estimées${missing?' · '+missing+' Ø à saisir':''}</span>`
+ $('status').innerHTML=view===4?'Étude · Cotes en mm par sommier · Sections estimées à vérifier':`<strong class="${model.errors.length?'fail':''}">${model.points.length} / ${pipes.length} placés · ${model.errors.join(' · ')||(model.warn.size?'Placement avec dérogations':'Marges respectées')}</strong>${review}${model.warn.size?'<span class="warn">'+model.warn.size+' tuyau(x) en orange · à vérifier</span>':''}<i></i><span class="warn">Étude · sections estimées${missing?' · '+missing+' Ø à saisir':''}</span>`
  const p=model.points.find(p=>p.id===sel)||model.points[0]
  $('info').hidden=!showInfo||view===4
  $('info').innerHTML=`<b>${p.note.replace('#','♯')}</b> ${p.matiere} · R${p.r} ${model.per===2?p.cote:''}<span>X &nbsp;${fmt(p.x)}</span><span>Y &nbsp;${fmt(p.y)}</span><span>Ø trou &nbsp;${p.percage||'—'}</span><span>Corps &nbsp;${p.largeur} × ${p.profondeur}</span><i></i><button onclick="positionEditor(${p.id})">${p.fixed?'Position fixée':'Position X/Y'}</button><button onclick="edit(${p.id})">Modifier</button><button aria-label="Masquer la fiche" onclick="showInfo=false;render()">×</button>`
@@ -856,13 +955,13 @@ function plan(){
  ${text(W/2,-30*u,W+' mm')}${(b?'':text(-45*u,D/2,D))}${text(0,D+20*u,'0,0',11)}${text(W/2,D+26*u,(model.per===2?(b?'UT ♯ · ':'UT · '):'')+'AVANT',12)}`
  for(const z of c.zones)svg+=`<rect x="${z.band?0:b?W-z.x-z.w:z.x}" y="${D-z.y-z.h}" width="${z.band?W:z.w}" height="${z.h}" fill="#d14a38" fill-opacity=".18" stroke="#cf5748" stroke-dasharray="4 3"/>`
  for(const r of new Set(model.points.filter(p=>p.b===b).map(p=>p.r))){
- const first=model.points.find(p=>p.r===r)
+ const first=model.points.find(p=>p.r===r&&p.b===b)
  let y=D-(first.rowY??first.y)
  svg+=`<path d="M0 ${y}H${W}" stroke="#dce4e6" stroke-width="${u}"/>`+text(W+19*u,y+4*u,'R'+r,11)
  }
  for(const p of model.points.filter(p=>p.b===b)){
  const x=p.x,y=D-p.y,w=Math.max(p.largeur,p.bouchon),d=Math.max(p.profondeur,p.bouchon),wood=p.matiere==='Bois'
- const col=model.bad.has(p.id)?'#d02f28':showInfo&&p.id===sel?'#096e68':p.fixed?'#8655ad':wood?'#ae6a31':'#527790'
+ const col=model.bad.has(p.id)?'#d02f28':model.warn.has(p.id)?'#ed8300':showInfo&&p.id===sel?'#096e68':p.fixed?'#8655ad':wood?'#ae6a31':'#527790'
  svg+=`<g data-id="${p.id}" stroke="${col}" stroke-width="${u}" fill="${col}" fill-opacity="${showInfo&&p.id===sel?.46:.18}"><title>${p.note} · X ${fmt(x)} · Y ${fmt(p.y)} mm</title>
  ${drawBodies?`<rect x="${x+p.dx-w/2}" y="${y-p.dy-d/2}" width="${w}" height="${d}" rx="${wood?1:w/2}"/>`:''}
  <circle cx="${x}" cy="${y}" r="${p.percage/2}" fill="#fff" fill-opacity="1"/><path d="M${x-4*u} ${y}h${8*u}M${x} ${y-4*u}v${8*u}" stroke-width="${1.4*u}"/>
@@ -871,7 +970,7 @@ function plan(){
  }
  svg+='</g>'
  }
- $('stage').innerHTML=`<svg xmlns="http://www.w3.org/2000/svg">${svg}</svg><div class="tools"><button id="dragLabel" class="${moving?'active':''}" aria-pressed="${moving}" onclick="moving=!moving;plan()">${moving?'Déplacement actif':'Déplacer'}</button><button onclick="scaleBy(.8)">−</button><button onclick="zoom=1;pan=[0,0];plan()">Recentrer</button><button onclick="scaleBy(1.25)">+</button></div><div class="legend"><span class="dot" style="background:#bf8148"></span> Bois　<span class="dot" style="background:#688ca4"></span> Métal　＋ Axe　┄ Marge　·　mm</div>`
+ $('stage').innerHTML=`<svg xmlns="http://www.w3.org/2000/svg">${svg}</svg><div class="tools"><span style="background:white;padding:3px">Déplacer</span><button id="dragLabel" class="${moving===true?'active':''}" aria-pressed="${moving===true}" onclick="moving=moving===true?false:true;plan()">Tuyau</button><button id="dragRow" class="${moving==='row'?'active':''}" aria-pressed="${moving==='row'}" onclick="moving=moving==='row'?false:'row';plan()">Rang</button><button onclick="scaleBy(.8)">−</button><button onclick="zoom=1;pan=[0,0];plan()">Recentrer</button><button onclick="scaleBy(1.25)">+</button></div><div class="legend"><span class="dot" style="background:#bf8148"></span> Bois　<span class="dot" style="background:#688ca4"></span> Métal　＋ Axe　┄ Marge　·　mm</div>`
  const el=$('stage').firstChild
  function box(){let w=(full+150*u)/zoom,h=(c.D+190*u)/zoom;el.setAttribute('viewBox',[(full-w)/2+pan[0],(c.D-h)/2+pan[1],w,h].join(' '))}
  box()
@@ -941,11 +1040,11 @@ function exportsMenu(){
  modal(`<h2>Exporter l’étude</h2><button onclick="download('tuyaux.csv','\\ufeff'+csv(pipes))">Catalogue CSV</button><button onclick="printPlan()">Plan et cotes · PDF via impression</button><p>${model.errors.length?'Corriger les conflits avant l’export des axes.':'Origine avant gauche · cotes en mm. Les croix indiquent les axes. Seuls les Ø saisis sont tracés. Vérifier les mesures et la barre de 100 mm à l’impression à 100 %.'}</p>${model.errors.length?'':`<button onclick="coords()">Coordonnées CSV</button>${Array.from({length:model.per},(_,b)=>`<button onclick="templateSVG(${b})">Gabarit SVG 1:1 · ${model.per===1?'Unique':b?'Ut#':'Ut'}</button>`).join('')}`}`)
 }
 function coords(){
- download('axes-etude.csv','\ufeffsommier;rang;note;X_mm;Y_mm;diametre_mm;statut\n'+model.points.map(p=>[model.per===1?'Unique':p.cote,p.r,p.note,fmt(p.x),fmt(p.y),p.percage?fmt(p.percage):'','Etude à vérifier'].join(';')).join('\n'))
+ download('axes-etude.csv','\ufeffsommier;rang;note;X_mm;Y_mm;diametre_mm;statut\n'+model.points.map(p=>[model.per===1?'Unique':p.cote,p.r,p.note,fmt(p.x),fmt(p.y),p.percage?fmt(p.percage):'',model.warn.has(p.id)?'Dérogation à vérifier':'Etude à vérifier'].join(';')).join('\n'))
 }
 function templateSVG(b){
  const W=c.W,D=c.D,title=model.per===1?'Unique':b?'Ut#':'Ut'
- download('axes-'+title+'.svg',`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.max(W,130)+20}mm" height="${D+40}mm" viewBox="-10 -10 ${Math.max(W,130)+20} ${D+40}"><g fill="none" stroke="black" stroke-width=".2"><rect width="${W}" height="${D}"/><path d="M0 ${D+18}v4m0 -2h100m0 -2v4"/>${model.points.filter(p=>p.b===b).map(p=>`<g transform="translate(${p.x} ${D-p.y})"><path d="M-2 0H2M0 -2V2"/><circle r="${p.percage/2}"/><text y="5" font-size="2.6" text-anchor="middle" fill="black" stroke="none">${p.note}</text></g>`).join('')}</g><g font-size="3"><text y="${D+8}">0,0 · AVANT · ${title} · ÉTUDE · Vérifier avant perçage</text><text y="${D+16}">100 mm</text></g></svg>`,'image/svg+xml')
+ download('axes-'+title+'.svg',`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.max(W,130)+20}mm" height="${D+40}mm" viewBox="-10 -10 ${Math.max(W,130)+20} ${D+40}"><g fill="none" stroke="black" stroke-width=".2"><rect width="${W}" height="${D}"/><path d="M0 ${D+18}v4m0 -2h100m0 -2v4"/>${model.points.filter(p=>p.b===b).map(p=>`<g transform="translate(${p.x} ${D-p.y})" stroke="${model.warn.has(p.id)?'#ed8300':'black'}"><path d="M-2 0H2M0 -2V2"/><circle r="${p.percage/2}"/><text y="5" font-size="2.6" text-anchor="middle" fill="black" stroke="none">${p.note}</text></g>`).join('')}</g><g font-size="3"><text y="${D+8}">0,0 · AVANT · ${title} · ÉTUDE · ${model.warn.size?'Dérogations en orange · ':''}Vérifier avant perçage</text><text y="${D+16}">100 mm</text></g></svg>`,'image/svg+xml')
 }
 function printPlan(){
  $('modal').close();view=0;zoom=1;pan=[0,0];render()
@@ -983,7 +1082,7 @@ function remember(name,data,persist=true){
  return unique
 }
 function activate(name,list){
- otherConfig=null;c.moves=[];c.links=[]
+ otherConfig=null;c.positions=[];c.accepted=[];c.moves=[];c.links=[]
  if(pipes.length!==list.length){
    pipes=list;otherConfig=null;c.limit=0;resetRows(c.count.length)
  }else pipes=list
@@ -1010,7 +1109,9 @@ function validated(q){
  const links=q.links??[],moves=q.moves??[]
  const rows=(list,length)=>Array.isArray(list)&&list.length<=MAX_PIPES&&list.every(a=>Array.isArray(a)&&a.length===length&&positive(a[0])&&a.every(Number.isFinite))
  if(!rows(links,5)||!rows(moves,3)||links.some(a=>!positive(a[1])||![0,1].includes(a[2])||!Number.isInteger(a[4])||Math.abs(a[4])>128))throw Error('Placement invalide')
- return {links,moves,alignEnds:!!q.alignEnds,stagger:!!q.stagger,offset:q.offset??15,smooth:!!q.smooth,sort:+!!q.sort,zones:q.zones.map(({band,x,y,w,h})=>({band,x,y,w,h})),W:q.W,D:q.D,
+ const positions=q.positions??[],accepted=q.accepted??[]
+ if(!Array.isArray(positions)||positions.length>2*MAX_PIPES||!positions.every(a=>Array.isArray(a)&&a.length===4&&positive(a[0])&&[0,1].includes(a[1])&&Number.isFinite(a[2])&&(a[3]===null||Number.isFinite(a[3])))||!Array.isArray(accepted)||!accepted.every(k=>typeof k==='string'))throw Error('Positions ou dérogations invalides')
+ return {positions,accepted,links,moves,alignEnds:!!q.alignEnds,stagger:!!q.stagger,offset:q.offset??15,smooth:!!q.smooth,sort:+!!q.sort,zones:q.zones.map(({band,x,y,w,h})=>({band,x,y,w,h})),W:q.W,D:q.D,
    mx:q.mx,my:q.my,vertical:q.vertical,gap:q.gap,rate:q.rate,mode:q.mode,order:q.order,space:q.space,
    priority:priorities.includes(q.priority)?q.priority:priorities[0],limit:q.limit||0,avoid:!!q.avoid,count:q.count,gaps:q.gaps}
 }
@@ -1107,7 +1208,7 @@ async function transform(bytes,stream){
 }
 // Ordre stable des champs du format o2. Les valeurs omises reprennent
 // les réglages initiaux de cette version.
-const shareFields='W D mx my vertical gap rate count gaps mode order space priority sort limit avoid zones stagger offset smooth alignEnds links moves'.split(' ')
+const shareFields='W D mx my vertical gap rate count gaps mode order space priority sort limit avoid zones stagger offset smooth alignEnds links moves positions accepted'.split(' ')
 const choices={mode:modes,order:orders,space:spaces,priority:priorities}
 async function encodeProject(p){
  const delta=[]
@@ -1243,7 +1344,7 @@ function miniature({c,m},width,height){
    const x=p.x+p.dx+p.b*(c.W+40),y=c.D-p.y-p.dy
    const w=Math.max(p.largeur,p.bouchon),d=Math.max(p.profondeur,p.bouchon)
    const wood=p.matiere==='Bois'
-   return `<rect x="${x-w/2}" y="${y-d/2}" width="${w}" height="${d}" rx="${wood?0:w/2}" fill="${m.bad.has(p.id)?'#c94433':wood?'#bc7946':'#507c90'}"/>`
+   return `<rect x="${x-w/2}" y="${y-d/2}" width="${w}" height="${d}" rx="${wood?0:w/2}" fill="${m.bad.has(p.id)?'#c94433':m.warn.has(p.id)?'#ed8300':wood?'#bc7946':'#507c90'}"/>`
  })
  const boards=Array.from({length:m.per},(_,b)=>`<rect x="${b*(c.W+40)}" width="${c.W}" height="${c.D}" fill="#fffdf7" stroke="#799097" stroke-width="4"/>`)
  return `<svg viewBox="${(span-width)/2-20} ${(c.D-height)/2-20} ${width+40} ${height+40}">${boards.join('')}${shapes.join('')}</svg>`
@@ -1255,7 +1356,7 @@ function features({c,m,pipes,project}){
  'Rangs':m.rows.length,'Ut · arrière → avant':counts(0),'Ut♯':m.per===2?counts(1):'—',
  'Entre rangs':fmt(c.vertical)+' mm','Jeu horizontal calculé':m.gaps.length?mm(Math.min(...m.gaps))+' – '+mm(Math.max(...m.gaps))+' mm':'—',
  'Quinconce':c.stagger?'Oui':'Non','Lissage':c.smooth?'Oui':'Non','Marges X / Y':c.mx+' / '+c.my+' mm',
- 'Tuyaux placés':m.points.length+' / '+pipes.length,'Contrôle':m.errors.join(' · ')||'Aucun conflit détecté'}
+ 'Tuyaux placés':m.points.length+' / '+pipes.length,'Contrôle':m.errors.join(' · ')||(m.warn.size?'Dérogations à vérifier':'Aucun conflit détecté')}
 }
 function openVariant(id){
  const v=variants.find(v=>v.id===id)

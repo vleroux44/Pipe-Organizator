@@ -19,7 +19,7 @@ function miniature({c,m},width,height){
    const x=p.x+p.dx+p.b*(c.W+40),y=c.D-p.y-p.dy
    const w=Math.max(p.largeur,p.bouchon),d=Math.max(p.profondeur,p.bouchon)
    const wood=p.matiere==='Bois'
-   return `<rect x="${x-w/2}" y="${y-d/2}" width="${w}" height="${d}" rx="${wood?0:w/2}" fill="${m.bad.has(p.id)?'#c94433':wood?'#bc7946':'#507c90'}"/>`
+   return `<rect x="${x-w/2}" y="${y-d/2}" width="${w}" height="${d}" rx="${wood?0:w/2}" fill="${m.bad.has(p.id)?'#c94433':m.warn.has(p.id)?'#ed8300':wood?'#bc7946':'#507c90'}"/>`
  })
  const boards=Array.from({length:m.per},(_,b)=>`<rect x="${b*(c.W+40)}" width="${c.W}" height="${c.D}" fill="#fffdf7" stroke="#799097" stroke-width="4"/>`)
  return `<svg viewBox="${(span-width)/2-20} ${(c.D-height)/2-20} ${width+40} ${height+40}">${boards.join('')}${shapes.join('')}</svg>`
@@ -31,7 +31,7 @@ function features({c,m,pipes,project}){
  'Rangs':m.rows.length,'Ut · arrière → avant':counts(0),'Ut♯':m.per===2?counts(1):'—',
  'Entre rangs':fmt(c.vertical)+' mm','Jeu horizontal calculé':m.gaps.length?mm(Math.min(...m.gaps))+' – '+mm(Math.max(...m.gaps))+' mm':'—',
  'Quinconce':c.stagger?'Oui':'Non','Lissage':c.smooth?'Oui':'Non','Marges X / Y':c.mx+' / '+c.my+' mm',
- 'Tuyaux placés':m.points.length+' / '+pipes.length,'Contrôle':m.errors.join(' · ')||'Aucun conflit détecté'}
+ 'Tuyaux placés':m.points.length+' / '+pipes.length,'Contrôle':m.errors.join(' · ')||(m.warn.size?'Dérogations à vérifier':'Aucun conflit détecté')}
 }
 function openVariant(id){
  const v=variants.find(v=>v.id===id)

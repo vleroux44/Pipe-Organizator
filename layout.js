@@ -234,19 +234,40 @@ function layout(pipes,c){
    g.pair.forEach((p,b)=>points.push({...p,r:r+1,b,x:b?c.W-shape.mirror[j]:x,y:centers[r]+shift}))
  }))
  if(cursor<groups.length)errors.push((pipes.length-points.length)+' tuyau(x) sans place')
- const customGaps=(c.moves?.length||c.links?.length)?placeCustom(points,c,per,errors,bad):null
- let conflicts=0
- points.forEach(p=>{
+ const warn=new Set(),issues=[],accepted=new Set(c.accepted),hard=new Set()
+ function issue(reason,...affected){
+   // La dérogation ne vaut que pour cette géométrie.
+   const key=JSON.stringify([reason,...affected.map(p=>[p.id,p.b,p.r,num(p.x),num(p.y),p.largeur,p.profondeur,p.bouchon,p.dx,p.dy,p.percage])])
+   const ok=accepted.has(key)
+   const label=reason+' · '+affected.map(p=>'R'+p.r+' '+p.note).join(' / ')
+   issues.push({key,label,accepted:ok})
+   for(const p of affected)(ok?warn:bad).add(p.id)
+ }
+ const customGaps=(c.moves?.length||c.links?.length||c.positions?.length)?placeCustom(points,c,per,errors,issue):null
+ points.forEach((p,i)=>{
    const w=Math.max(p.largeur,p.bouchon),d=Math.max(p.profondeur,p.bouchon)
-   if(c.zones.some(z=>{
-     if(!z.h||(!z.band&&!z.w))return false
+   const radius=p.percage/2
+   if(Math.min(p.x,c.W-p.x,p.y,c.D-p.y)<radius-EPS)hard.add(p.id)
+   for(const q of points.slice(i+1)){
+     if(q.b!==p.b)continue
+     const dist=Math.hypot(p.x-q.x,p.y-q.y)
+     if(dist<EPS||dist<radius+q.percage/2-EPS){hard.add(p.id);hard.add(q.id)}
+   }
+   for(const z of c.zones){
+     if(!z.h||(!z.band&&!z.w))continue
      const x=z.band?0:p.b?c.W-z.x-z.w:z.x, end=z.band?c.W:x+z.w
-     const hits=(a,b,l,h)=>a+l/2>x+EPS&&a-l/2<end-EPS&&b+h/2>z.y+EPS&&b-h/2<z.y+z.h-EPS
-     return hits(p.x+p.dx,p.y+p.dy,w,d)||hits(p.x,p.y,p.percage,p.percage)
-   })){bad.add(p.id);conflicts++}
-   if(Math.min(p.x+p.dx,c.W-p.x-p.dx)<w/2+c.mx-EPS||Math.min(p.y+p.dy,c.D-p.y-p.dy)<d/2+c.my-EPS||Math.min(p.x-c.mx,c.W-p.x-c.mx,p.y-c.my,c.D-p.y-c.my)<p.percage/2-EPS)bad.add(p.id)
+     const distance=Math.hypot(Math.max(0,x-p.x,p.x-end),Math.max(0,z.y-p.y,p.y-z.y-z.h))
+     if(distance<radius-EPS||(p.x>x&&p.x<end&&p.y>z.y&&p.y<z.y+z.h))hard.add(p.id)
+     else if(p.x+p.dx+w/2>x+EPS&&p.x+p.dx-w/2<end-EPS&&p.y+p.dy+d/2>z.y+EPS&&p.y+p.dy-d/2<z.y+z.h-EPS)
+       issue('Corps en zone interdite ('+x+', '+z.y+', '+(end-x)+', '+z.h+')',p)
+   }
+   if(Math.min(p.x+p.dx,c.W-p.x-p.dx)<w/2+c.mx-EPS||Math.min(p.y+p.dy,c.D-p.y-p.dy)<d/2+c.my-EPS||Math.min(p.x-c.mx,c.W-p.x-c.mx,p.y-c.my,c.D-p.y-c.my)<radius-EPS)
+     issue('Marge réduite ('+[c.W,c.D,c.mx,c.my].join(', ')+')',p)
  })
- if(bad.size)errors.push(bad.size+' en conflit dont '+conflicts+' en zone interdite')
- if(minD>c.D+EPS||max+2*c.mx>c.W+EPS)errors.push('Surface insuffisante')
- return {points,per,rows:shapes.map(s=>s.a.length),errors,bad,minW:Math.ceil(max+2*c.mx-EPS),minD:Math.ceil(minD-EPS),gaps:customGaps??shapes.flatMap(s=>s.gaps)}
+ for(const id of hard)bad.add(id)
+ if(hard.size)errors.push(hard.size+' axe(s) ou perçage(s) hors plateau, en zone interdite ou superposés')
+ const pending=issues.filter(a=>!a.accepted).length
+ if(pending)errors.push(pending+' conflit(s) à examiner')
+ if(!customGaps&&!issues.length&&(minD>c.D+EPS||max+2*c.mx>c.W+EPS))errors.push('Surface insuffisante')
+ return {points,per,rows:shapes.map(s=>s.a.length),errors,bad,warn,issues,minW:Math.ceil(max+2*c.mx-EPS),minD:Math.ceil(minD-EPS),gaps:customGaps??shapes.flatMap(s=>s.gaps)}
 }

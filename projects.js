@@ -27,7 +27,7 @@ function remember(name,data,persist=true){
  return unique
 }
 function activate(name,list){
- otherConfig=null;c.moves=[];c.links=[]
+ otherConfig=null;c.positions=[];c.accepted=[];c.moves=[];c.links=[]
  if(pipes.length!==list.length){
    pipes=list;otherConfig=null;c.limit=0;resetRows(c.count.length)
  }else pipes=list
@@ -54,7 +54,9 @@ function validated(q){
  const links=q.links??[],moves=q.moves??[]
  const rows=(list,length)=>Array.isArray(list)&&list.length<=MAX_PIPES&&list.every(a=>Array.isArray(a)&&a.length===length&&positive(a[0])&&a.every(Number.isFinite))
  if(!rows(links,5)||!rows(moves,3)||links.some(a=>!positive(a[1])||![0,1].includes(a[2])||!Number.isInteger(a[4])||Math.abs(a[4])>128))throw Error('Placement invalide')
- return {links,moves,alignEnds:!!q.alignEnds,stagger:!!q.stagger,offset:q.offset??15,smooth:!!q.smooth,sort:+!!q.sort,zones:q.zones.map(({band,x,y,w,h})=>({band,x,y,w,h})),W:q.W,D:q.D,
+ const positions=q.positions??[],accepted=q.accepted??[]
+ if(!Array.isArray(positions)||positions.length>2*MAX_PIPES||!positions.every(a=>Array.isArray(a)&&a.length===4&&positive(a[0])&&[0,1].includes(a[1])&&Number.isFinite(a[2])&&(a[3]===null||Number.isFinite(a[3])))||!Array.isArray(accepted)||!accepted.every(k=>typeof k==='string'))throw Error('Positions ou dérogations invalides')
+ return {positions,accepted,links,moves,alignEnds:!!q.alignEnds,stagger:!!q.stagger,offset:q.offset??15,smooth:!!q.smooth,sort:+!!q.sort,zones:q.zones.map(({band,x,y,w,h})=>({band,x,y,w,h})),W:q.W,D:q.D,
    mx:q.mx,my:q.my,vertical:q.vertical,gap:q.gap,rate:q.rate,mode:q.mode,order:q.order,space:q.space,
    priority:priorities.includes(q.priority)?q.priority:priorities[0],limit:q.limit||0,avoid:!!q.avoid,count:q.count,gaps:q.gaps}
 }
@@ -151,7 +153,7 @@ async function transform(bytes,stream){
 }
 // Ordre stable des champs du format o2. Les valeurs omises reprennent
 // les réglages initiaux de cette version.
-const shareFields='W D mx my vertical gap rate count gaps mode order space priority sort limit avoid zones stagger offset smooth alignEnds links moves'.split(' ')
+const shareFields='W D mx my vertical gap rate count gaps mode order space priority sort limit avoid zones stagger offset smooth alignEnds links moves positions accepted'.split(' ')
 const choices={mode:modes,order:orders,space:spaces,priority:priorities}
 async function encodeProject(p){
  const delta=[]

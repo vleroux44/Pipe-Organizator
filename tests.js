@@ -136,5 +136,21 @@
  verify(clash.bad.has(1)&&clash.bad.has(2))
  const saved=validated((await decodeProject(await encodeProject({c:manual,data:baseCSV,name:defaultName}))).c)
  verify(JSON.stringify(layout(data.slice(0,12),saved).points)===JSON.stringify(adjusted.points))
+ const rowConfig={...defaults,positions:[[1,0,0,320]]}
+ const moved=layout(data,rowConfig)
+ verify(moved.points.filter(p=>p.r===1).every(p=>p.y===320))
+ verify(moved.issues.length>0&&moved.errors.length>0)
+ const approved={...rowConfig,accepted:moved.issues.map(a=>a.key)}
+ const acceptedPlan=layout(data,approved)
+ verify(!acceptedPlan.errors.length&&acceptedPlan.warn.size>0)
+ verify(layout(data,{...approved,positions:[[1,0,0,321]]}).errors.length>0)
+ const approvedLink=await encodeProject({c:approved,data:baseCSV,name:defaultName})
+ verify(layout(data,validated((await decodeProject(approvedLink)).c)).warn.size===acceptedPlan.warn.size)
+ const drilled=data.map(p=>({...p,percage:12}))
+ const overlap={...defaults,moves:[[1,100,100],[2,105,100]]}
+ const forced=layout(drilled,{...overlap,accepted:layout(drilled,overlap).issues.map(i=>i.key)})
+ verify(forced.errors.length>0&&forced.bad.has(1)&&forced.bad.has(2))
+ const mirrored=layout(data,{...defaults,mode:modes[2],count:[5,6,7,9,10],positions:[[1,0,3,325],[1,1,-3,325]]})
+ verify(mirrored.points[0].y===325&&mirrored.points[1].y===325&&Math.abs(mirrored.points[0].x+mirrored.points[1].x-defaults.W)<EPS)
  return checks
 })()
