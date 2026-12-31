@@ -8,8 +8,9 @@ function retain(list,state){
  list.push(state)
 }
 function optimize(pipes,config){
- const c={...config,avoid:config.avoid||config.zones.some(z=>!z.band)}
- const groups=groupsFor(pipes,c),N=groups.length,usable=c.W-2*c.mx-(c.stagger?c.offset:0)
+ const groups=groupsFor(pipes,config)
+ const c={...withEndAxes(config,groups),avoid:config.avoid||config.zones.some(z=>!z.band)}
+ const N=groups.length,usable=c.W-2*c.mx-(c.stagger&&!c.alignEnds?c.offset:0)
  const fixed=c.priority!==priorities[0],target=c.priority===priorities[2]
  const limit=c.limit||N
  const sums=[0]
@@ -25,7 +26,7 @@ function optimize(pipes,config){
    if(c.space===spaces[0]||c.space===spaces[1]){
      const spare=R*usable-sums[N]-(N-R)*c.gap
      if(spare< -EPS)continue
-     if(best&&spare**2/N>best.cost+EPS)break
+     if(!c.alignEnds&&best&&spare**2/N>best.cost+EPS)break
    }
    let layer=new Map([[N,[{front:c.my,cost:0,deviation:0,counts:[]}]]])
    for(let r=R-1;r>=0&&layer.size;r--){
@@ -62,6 +63,7 @@ function optimize(pipes,config){
    for(const candidate of layer.get(0)||[])if(!best||compareCost(candidate,best)<0)best=candidate
  }
  if(!best)return null
+ delete c.radius
  c.count=best.counts
  c.gaps=c.count.map((_,r)=>c.gaps[r]??c.gap)
  return layout(pipes,c).errors.length?null:c

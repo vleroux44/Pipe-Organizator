@@ -95,5 +95,19 @@
    const decoded=await decodeProject(await encodeProject(example))
    verify(decoded.name===example.name&&decoded.data===example.data)
  }
+ for(const mode of modes)for(const stagger of [false,true])for(const space of spaces){
+   const config={...base,alignEnds:true,mode,stagger,space,D:700,W:mode===modes[2]?520:900}
+   const chosen=optimize(data,config)
+   verify(!!chosen)
+   const result=layout(data,chosen)
+   verify(!result.errors.length&&result.points.length===73)
+   for(let b=0;b<result.per;b++)for(let r=1;r<=result.rows.length;r++){
+     const xs=result.points.filter(p=>p.b===b&&p.r===r).map(p=>p.x)
+     if(xs.length<2)continue
+     verify(Math.abs(Math.min(...xs)-62.4)<EPS)
+     verify(Math.abs(Math.max(...xs)-(chosen.W-62.4))<EPS)
+   }
+ }
+ verify(await encodeProject({c:defaults,data:baseCSV,name:defaultName})==='#o2=W1tdXQ')
  return checks
 })()

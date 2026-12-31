@@ -16,7 +16,7 @@ function parse(txt){
   return p
  })
 }
-let otherConfig=null,pipes=parse(raw),c={stagger:false,offset:15,smooth:false,sort:0,zones:[],W:900,D:450,mx:25,my:20,vertical:20,gap:12,rate:25,mode:modes[0],order:orders[0],space:spaces[0],priority:priorities[0],limit:0,avoid:false,count:[10,11,13,17,22],gaps:[12,12,12,12,12]},model,sel=1,view=0,zoom=1,pan=[0,0],drawBodies=true,notes=true,cleanup=()=>{}
+let otherConfig=null,pipes=parse(raw),c={alignEnds:false,stagger:false,offset:15,smooth:false,sort:0,zones:[],W:900,D:450,mx:25,my:20,vertical:20,gap:12,rate:25,mode:modes[0],order:orders[0],space:spaces[0],priority:priorities[0],limit:0,avoid:false,count:[10,11,13,17,22],gaps:[12,12,12,12,12]},model,sel=1,view=0,zoom=1,pan=[0,0],drawBodies=true,notes=true,cleanup=()=>{}
 const defaults=structuredClone(c)
 let showInfo=false
 function slots(){return Math.ceil(pipes.length/(c.mode===modes[2]?2:1))}
@@ -36,9 +36,11 @@ function controls(open=false){
  <div class="grid">${field('W','Largeur',1)}${field('D','Profondeur',1)}${field('mx','Marges latérales')}${field('my','Avant et arrière')}</div>
  <small id="min"></small><button onclick="fit()">Ajuster au minimum</button></section>
  <section><h3><em>02</em>Implantation</h3>${select('order','Sens des rangs',orders)}
+ <label><input type="checkbox" id="alignEnds" ${c.alignEnds?'checked':''} onchange="c.alignEnds=this.checked;refresh()"> Aligner les axes aux extrémités</label>
+ ${c.alignEnds?'<small>Les deux axes extérieurs sont communs aux rangs. Les écarts saisis deviennent des minimums. Le rang incomplet est lissé.</small>':''}
  <label><input type="checkbox" ${c.stagger?'checked':''} onchange="c.stagger=this.checked;refresh()"> Rangs en quinconce</label>
- ${c.stagger?field('offset','Décalage entre rangs voisins (mm)')+'<small>Les rangs alternent à gauche et à droite de la moitié du décalage.</small>':''}
- ${c.mode===modes[2]&&pipes.length%2?`<label><input type="checkbox" ${c.smooth?'checked':''} onchange="c.smooth=this.checked;render()"> Lisser le rang incomplet côté ut♯</label>`:''}
+ ${c.stagger?field('offset','Décalage entre rangs voisins (mm)')+(c.alignEnds?'<small>Seuls les tuyaux intérieurs sont décalés.</small>':'<small>Les rangs alternent à gauche et à droite de la moitié du décalage.</small>'):''}
+ ${!c.alignEnds&&c.mode===modes[2]&&pipes.length%2?`<label><input type="checkbox" ${c.smooth?'checked':''} onchange="c.smooth=this.checked;render()"> Lisser le rang incomplet côté ut♯</label>`:''}
  <label><input type="checkbox" ${c.sort?'checked':''} onchange="c.sort=+this.checked;render()"> Trier par hauteur décroissante</label>
  <div class="grid"><label>Rangs<input id="ranks" type="number" min="1" max="${slots()}" value="${c.count.length}" onchange="resizeRows(this)"></label><label>Max. par rang<input id="limit" type="number" min="1" max="${MAX_PIPES}" value="${c.limit||''}" placeholder="Libre" onchange="resizeRows(this)"></label></div>
  <details ${open||c.space===spaces[3]?'open':''}><summary>Régler chaque rang</summary><small>Depuis l’arrière · capacité / écart en mm</small><div id="rows"></div></details></section>

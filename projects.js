@@ -50,7 +50,7 @@ function validated(q){
    !Array.isArray(q.zones)||q.zones.length>1000||!q.zones.every(z=>typeof z.band==='boolean'&&['x','y','w','h'].every(k=>valid(z[k])))||
    (q.limit!==undefined&&q.limit!==0&&!positive(q.limit)))throw Error('Réglages incompatibles.')
  if(!valid(q.offset??15))throw Error("Décalage invalide")
- return {stagger:!!q.stagger,offset:q.offset??15,smooth:!!q.smooth,sort:+!!q.sort,zones:q.zones.map(({band,x,y,w,h})=>({band,x,y,w,h})),W:q.W,D:q.D,
+ return {alignEnds:!!q.alignEnds,stagger:!!q.stagger,offset:q.offset??15,smooth:!!q.smooth,sort:+!!q.sort,zones:q.zones.map(({band,x,y,w,h})=>({band,x,y,w,h})),W:q.W,D:q.D,
    mx:q.mx,my:q.my,vertical:q.vertical,gap:q.gap,rate:q.rate,mode:q.mode,order:q.order,space:q.space,
    priority:priorities.includes(q.priority)?q.priority:priorities[0],limit:q.limit||0,avoid:!!q.avoid,count:q.count,gaps:q.gaps}
 }
@@ -147,7 +147,7 @@ async function transform(bytes,stream){
 }
 // Ordre stable des champs du format o2. Les valeurs omises reprennent
 // les réglages initiaux de cette version.
-const shareFields='W D mx my vertical gap rate count gaps mode order space priority sort limit avoid zones stagger offset smooth'.split(' ')
+const shareFields='W D mx my vertical gap rate count gaps mode order space priority sort limit avoid zones stagger offset smooth alignEnds'.split(' ')
 const choices={mode:modes,order:orders,space:spaces,priority:priorities}
 async function encodeProject(p){
  const delta=[]
@@ -193,9 +193,13 @@ async function decodeProject(link){
  return {c:q,data:rows?rows.map((line,i)=>line??lines[i]).join('\n'):baseCSV,name}
 }
 const initialHash=encodeProject({c:defaults,data:baseCSV,name:defaultName})
-let urlTimer
+let urlTimer,openedLink
 async function address(){
  const state=current
+ if(openedLink?.key===state.key){
+   if(location.hash!==openedLink.hash)history.replaceState(null,'',openedLink.hash)
+   return location.href
+ }
  const hash=await encodeProject(state.p)
  if(state!==current)return address()
  const base=location.href.split('#')[0]
@@ -243,7 +247,7 @@ async function loadHash(){
  try{
    const source=location.hash
    const p=await decodeProject(source)
-   if(location.hash===source)applyProject(p)
+   if(location.hash===source){applyProject(p);openedLink={key:current.key,hash:source}}
  }catch{
    if(!current)refresh()
    $('feedback').className='fail';$('feedback').textContent='Lien invalide. Configuration reçue ignorée.'

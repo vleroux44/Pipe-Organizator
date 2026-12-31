@@ -153,10 +153,47 @@ function arrange(a,r,c){
  if((c.order===orders[2]&&r%2)||c.order===orders[1])a.reverse()
  return a
 }
+// Réserver le même rayon sur chaque bord, y compris pour les paires.
+function withEndAxes(c,groups){
+ return c.alignEnds?{...c,radius:Math.max(...groups.map(g=>g.width))/2}:c
+}
+function alignedShape(a,r,c,depth){
+ function distribute(row){
+   const n=row.length
+   if(n<2)return {xs:[c.W/2],len:row[0]?.width||0,gaps:[]}
+   const shift=c.stagger&&n>2?c.offset/2:0
+   const steps=row.slice(1).map((g,j)=>{
+     const half=(row[j].width+g.width)/2
+     const gap=c.space===spaces[2]?half*c.rate/100:c.space===spaces[3]?(c.gaps[r]??c.gap):c.gap
+     return half+gap+((j===0||j===n-2)?shift:0)
+   })
+   const len=2*c.radius+steps.reduce((s,v)=>s+v,0)
+   const extra=Math.max(0,c.W-2*c.mx-len)/(n-1)
+   let x=Math.min(c.mx+c.radius,(c.W-len)/2+c.radius)
+   const xs=[x]
+   steps.forEach((v,j)=>{
+     x+=v+extra
+     xs.push(x+(j<n-2?(r%2?shift:-shift):0))
+   })
+   return {xs,len,gaps:steps.map((_,j)=>xs[j+1]-xs[j]-(row[j].width+row[j+1].width)/2)}
+ }
+ const main=distribute(a),centers=main.xs,mirror=centers.slice()
+ const active=a.filter(g=>g.pair.length===2)
+ let len=main.len
+ if(active.length&&active.length<a.length){
+   const short=distribute(active)
+   active.forEach((g,i)=>mirror[a.indexOf(g)]=short.xs[i])
+   len=Math.max(len,short.len)
+   main.gaps.push(...short.gaps)
+ }
+ const blocks=rowBlocks(c,a,centers,mirror)
+ return {a,depth,len,centers,mirror,blocks,slack:c.W-2*c.mx-len,gaps:main.gaps}
+}
 // Même géométrie pour la recherche, le plan, la 3D et les exports.
 function rowShape(slice,r,c){
  const a=arrange(slice,r,c)
  const depth=Math.max(0,...a.map(g=>g.depth))
+ if(c.alignEnds)return alignedShape(a,r,c,depth)
  const gaps=a.slice(1).map((g,j)=>c.space===spaces[2]?(a[j].width+g.width)*c.rate/200:
    c.space===spaces[3]?(c.gaps[r]??c.gap):c.gap)
  const reserve=c.stagger&&a.length?c.offset:0
@@ -189,9 +226,12 @@ function rowShape(slice,r,c){
    })
  }
  // Les rectangles en miroir réservent les mêmes enveloppes côté ut.
- const blocks=c.zones.filter(z=>z.h>0&&(z.band||c.avoid&&z.w>0&&a.some((g,j)=>
-   [centers[j],mirror[j]].some(x=>x+g.width/2>z.x+EPS&&x-g.width/2<z.x+z.w-EPS)))).sort((a,b)=>a.y-b.y)
+ const blocks=rowBlocks(c,a,centers,mirror)
  return {a,depth,len,centers,mirror,blocks,slack,gaps:gaps.map(v=>v+extra).concat(mirrorGaps)}
+}
+function rowBlocks(c,a,centers,mirror){
+ return c.zones.filter(z=>z.h>0&&(z.band||c.avoid&&z.w>0&&a.some((g,j)=>
+   [centers[j],mirror[j]].some(x=>x+g.width/2>z.x+EPS&&x-g.width/2<z.x+z.w-EPS)))).sort((a,b)=>a.y-b.y)
 }
 function placeFront(front,shape){
  for(const z of shape.blocks)if(front<z.y+z.h-EPS&&front+shape.depth>z.y+EPS)front=z.y+z.h
@@ -200,6 +240,7 @@ function placeFront(front,shape){
 function layout(pipes,c){
  const per=c.mode===modes[2]?2:1, points=[], errors=[], bad=new Set()
  const groups=groupsFor(pipes,c)
+ c=withEndAxes(c,groups)
  let cursor=0,max=0
  const shapes=c.count.map((n,r)=>{
    const row=rowShape(groups.slice(cursor,cursor+n),r,c)
@@ -249,8 +290,9 @@ function retain(list,state){
  list.push(state)
 }
 function optimize(pipes,config){
- const c={...config,avoid:config.avoid||config.zones.some(z=>!z.band)}
- const groups=groupsFor(pipes,c),N=groups.length,usable=c.W-2*c.mx-(c.stagger?c.offset:0)
+ const groups=groupsFor(pipes,config)
+ const c={...withEndAxes(config,groups),avoid:config.avoid||config.zones.some(z=>!z.band)}
+ const N=groups.length,usable=c.W-2*c.mx-(c.stagger&&!c.alignEnds?c.offset:0)
  const fixed=c.priority!==priorities[0],target=c.priority===priorities[2]
  const limit=c.limit||N
  const sums=[0]
@@ -266,7 +308,7 @@ function optimize(pipes,config){
    if(c.space===spaces[0]||c.space===spaces[1]){
      const spare=R*usable-sums[N]-(N-R)*c.gap
      if(spare< -EPS)continue
-     if(best&&spare**2/N>best.cost+EPS)break
+     if(!c.alignEnds&&best&&spare**2/N>best.cost+EPS)break
    }
    let layer=new Map([[N,[{front:c.my,cost:0,deviation:0,counts:[]}]]])
    for(let r=R-1;r>=0&&layer.size;r--){
@@ -303,6 +345,7 @@ function optimize(pipes,config){
    for(const candidate of layer.get(0)||[])if(!best||compareCost(candidate,best)<0)best=candidate
  }
  if(!best)return null
+ delete c.radius
  c.count=best.counts
  c.gaps=c.count.map((_,r)=>c.gaps[r]??c.gap)
  return layout(pipes,c).errors.length?null:c
@@ -326,7 +369,7 @@ function parse(txt){
   return p
  })
 }
-let otherConfig=null,pipes=parse(raw),c={stagger:false,offset:15,smooth:false,sort:0,zones:[],W:900,D:450,mx:25,my:20,vertical:20,gap:12,rate:25,mode:modes[0],order:orders[0],space:spaces[0],priority:priorities[0],limit:0,avoid:false,count:[10,11,13,17,22],gaps:[12,12,12,12,12]},model,sel=1,view=0,zoom=1,pan=[0,0],drawBodies=true,notes=true,cleanup=()=>{}
+let otherConfig=null,pipes=parse(raw),c={alignEnds:false,stagger:false,offset:15,smooth:false,sort:0,zones:[],W:900,D:450,mx:25,my:20,vertical:20,gap:12,rate:25,mode:modes[0],order:orders[0],space:spaces[0],priority:priorities[0],limit:0,avoid:false,count:[10,11,13,17,22],gaps:[12,12,12,12,12]},model,sel=1,view=0,zoom=1,pan=[0,0],drawBodies=true,notes=true,cleanup=()=>{}
 const defaults=structuredClone(c)
 let showInfo=false
 function slots(){return Math.ceil(pipes.length/(c.mode===modes[2]?2:1))}
@@ -346,9 +389,11 @@ function controls(open=false){
  <div class="grid">${field('W','Largeur',1)}${field('D','Profondeur',1)}${field('mx','Marges latérales')}${field('my','Avant et arrière')}</div>
  <small id="min"></small><button onclick="fit()">Ajuster au minimum</button></section>
  <section><h3><em>02</em>Implantation</h3>${select('order','Sens des rangs',orders)}
+ <label><input type="checkbox" id="alignEnds" ${c.alignEnds?'checked':''} onchange="c.alignEnds=this.checked;refresh()"> Aligner les axes aux extrémités</label>
+ ${c.alignEnds?'<small>Les deux axes extérieurs sont communs aux rangs. Les écarts saisis deviennent des minimums. Le rang incomplet est lissé.</small>':''}
  <label><input type="checkbox" ${c.stagger?'checked':''} onchange="c.stagger=this.checked;refresh()"> Rangs en quinconce</label>
- ${c.stagger?field('offset','Décalage entre rangs voisins (mm)')+'<small>Les rangs alternent à gauche et à droite de la moitié du décalage.</small>':''}
- ${c.mode===modes[2]&&pipes.length%2?`<label><input type="checkbox" ${c.smooth?'checked':''} onchange="c.smooth=this.checked;render()"> Lisser le rang incomplet côté ut♯</label>`:''}
+ ${c.stagger?field('offset','Décalage entre rangs voisins (mm)')+(c.alignEnds?'<small>Seuls les tuyaux intérieurs sont décalés.</small>':'<small>Les rangs alternent à gauche et à droite de la moitié du décalage.</small>'):''}
+ ${!c.alignEnds&&c.mode===modes[2]&&pipes.length%2?`<label><input type="checkbox" ${c.smooth?'checked':''} onchange="c.smooth=this.checked;render()"> Lisser le rang incomplet côté ut♯</label>`:''}
  <label><input type="checkbox" ${c.sort?'checked':''} onchange="c.sort=+this.checked;render()"> Trier par hauteur décroissante</label>
  <div class="grid"><label>Rangs<input id="ranks" type="number" min="1" max="${slots()}" value="${c.count.length}" onchange="resizeRows(this)"></label><label>Max. par rang<input id="limit" type="number" min="1" max="${MAX_PIPES}" value="${c.limit||''}" placeholder="Libre" onchange="resizeRows(this)"></label></div>
  <details ${open||c.space===spaces[3]?'open':''}><summary>Régler chaque rang</summary><small>Depuis l’arrière · capacité / écart en mm</small><div id="rows"></div></details></section>
@@ -559,7 +604,7 @@ function validated(q){
    !Array.isArray(q.zones)||q.zones.length>1000||!q.zones.every(z=>typeof z.band==='boolean'&&['x','y','w','h'].every(k=>valid(z[k])))||
    (q.limit!==undefined&&q.limit!==0&&!positive(q.limit)))throw Error('Réglages incompatibles.')
  if(!valid(q.offset??15))throw Error("Décalage invalide")
- return {stagger:!!q.stagger,offset:q.offset??15,smooth:!!q.smooth,sort:+!!q.sort,zones:q.zones.map(({band,x,y,w,h})=>({band,x,y,w,h})),W:q.W,D:q.D,
+ return {alignEnds:!!q.alignEnds,stagger:!!q.stagger,offset:q.offset??15,smooth:!!q.smooth,sort:+!!q.sort,zones:q.zones.map(({band,x,y,w,h})=>({band,x,y,w,h})),W:q.W,D:q.D,
    mx:q.mx,my:q.my,vertical:q.vertical,gap:q.gap,rate:q.rate,mode:q.mode,order:q.order,space:q.space,
    priority:priorities.includes(q.priority)?q.priority:priorities[0],limit:q.limit||0,avoid:!!q.avoid,count:q.count,gaps:q.gaps}
 }
@@ -656,7 +701,7 @@ async function transform(bytes,stream){
 }
 // Ordre stable des champs du format o2. Les valeurs omises reprennent
 // les réglages initiaux de cette version.
-const shareFields='W D mx my vertical gap rate count gaps mode order space priority sort limit avoid zones stagger offset smooth'.split(' ')
+const shareFields='W D mx my vertical gap rate count gaps mode order space priority sort limit avoid zones stagger offset smooth alignEnds'.split(' ')
 const choices={mode:modes,order:orders,space:spaces,priority:priorities}
 async function encodeProject(p){
  const delta=[]
@@ -702,9 +747,13 @@ async function decodeProject(link){
  return {c:q,data:rows?rows.map((line,i)=>line??lines[i]).join('\n'):baseCSV,name}
 }
 const initialHash=encodeProject({c:defaults,data:baseCSV,name:defaultName})
-let urlTimer
+let urlTimer,openedLink
 async function address(){
  const state=current
+ if(openedLink?.key===state.key){
+   if(location.hash!==openedLink.hash)history.replaceState(null,'',openedLink.hash)
+   return location.href
+ }
  const hash=await encodeProject(state.p)
  if(state!==current)return address()
  const base=location.href.split('#')[0]
@@ -752,7 +801,7 @@ async function loadHash(){
  try{
    const source=location.hash
    const p=await decodeProject(source)
-   if(location.hash===source)applyProject(p)
+   if(location.hash===source){applyProject(p);openedLink={key:current.key,hash:source}}
  }catch{
    if(!current)refresh()
    $('feedback').className='fail';$('feedback').textContent='Lien invalide. Configuration reçue ignorée.'

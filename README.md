@@ -18,6 +18,10 @@ Pour ajuster automatiquement les écarts, choisir **Réparti**. Le calcul minimi
 
 **Grands aux extrémités** place le plus haut à gauche, le suivant à droite, puis continue vers le milieu. **Grands au centre** inverse la progression. Ce tri porte sur les hauteurs à l’intérieur de chaque rang. Le tri décroissant optionnel intervient avant la constitution des rangs. En mode réuni, les côtés restent groupés. Avec deux sommiers, chaque paire est classée d’après le plus haut des deux tuyaux et les axes restent en miroir.
 
+### Alignement des extrémités
+
+Dans Implantation, **Aligner les axes aux extrémités** place le premier et le dernier axe de chaque rang à la même distance du bord, soit la marge latérale plus la moitié de la plus grande largeur réservée. Un tuyau isolé reste centré. Les écarts deviennent des minimums. Le rang incomplet est lissé automatiquement et le quinconce décale uniquement les tuyaux intérieurs. Si la place manque, relancer la répartition automatique. L’option est désactivée pour les anciens liens.
+
 ### Quinconce et lissage
 
 Dans Implantation, activer **Rangs en quinconce**. Un décalage de 15 mm réserve 15 mm de largeur et décale alternativement les rangs de −7,5 et +7,5 mm. Avec des tuyaux de tailles différentes, le décalage reste constant. Relancer la répartition automatique si la largeur manque.
