@@ -120,7 +120,7 @@ function setPosition(id,x,y){
  c.moves=c.moves.filter(a=>a[0]!==id)
  if(x!==undefined)c.moves.push([id,x,y])
  sel=id;showInfo=true
- controls($('panel').querySelector('details').open)
+ controls($('rowDetails').open)
  render()
 }
 function positionEditor(id){
@@ -172,7 +172,7 @@ function planGestures(el,box){
    if(coords&&moving==='row'){
      c.positions=c.positions.filter(a=>a[0]!==pipe.r||a[1]!==pipe.b)
      c.positions.push([pipe.r,pipe.b,...coords])
-     controls($('panel').querySelector('details').open)
+     controls($('rowDetails').open)
      render()
    }else if(coords)setPosition(pipe.id,...coords)
    else if(pipe&&!changed){showInfo=true;sel=pipe.id;render()}

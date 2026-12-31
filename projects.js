@@ -108,7 +108,7 @@ function recordChange(){
 }
 function travel(direction){
  const focused=$('panel').contains(document.activeElement)?document.activeElement.id:''
- const open=$('panel').querySelector('details').open
+ const open=$('rowDetails').open
  const from=direction<0?past:future,to=direction<0?future:past
  if(!from.length)return
  const state=from.pop()

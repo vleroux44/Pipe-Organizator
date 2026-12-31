@@ -26,16 +26,30 @@ function resetRows(n){
  c.count=Array.from({length:n},(_,i)=>Math.floor(total/n)+(i<total%n?1:0))
  c.gaps=c.count.map((_,i)=>c.gaps[i]??c.gap)
 }
+function goHome(){
+ view=0;showInfo=false;moving=false;notes=true;drawBodies=true
+ comparison=false;chosen.clear();openedLink=null
+ document.querySelector('main').classList.remove('settings')
+ document.querySelectorAll('.mobileOnly button').forEach((btn,i)=>btn.classList.toggle('active',i===0))
+ $('panel').querySelectorAll('details').forEach(el=>el.open=false)
+ applyProject({c:defaults})
+ $('panel').scrollTop=0
+ $('stage').scrollTop=0
+ window.scrollTo(0,0)
+ scheduleURL()
+}
 function controls(open=false){
+ const expanded=$('panel').querySelector('.accordion[open]')?.id
+ const group=(id,title)=>`<details class="accordion" name="settings" id="${id}" ${expanded===id?'open':''}><summary><em>${id}</em>${title}</summary>`
  const field=(k,title,min=0,max=1000000)=>`<label>${title}<input id="field-${k}" type="number" step="any" min="${min}" max="${max}" value="${c[k]}" onchange="change(this,'${k}')"></label>`
  const select=(k,title,list)=>`<label>${title}<select id="field-${k}" onchange="change(this,'${k}')">${list.map(s=>'<option '+(s===c[k]?'selected':'')+'>'+s+'</option>').join('')}</select></label>`
  $('panel').innerHTML=`<section class="auto"><h3>Répartition automatique</h3>${select('priority','Priorité',priorities)}
  <small>${['Le nombre de rangs peut varier. Le calcul cherche à répartir le jeu disponible le plus régulièrement possible.','Le calcul conserve le nombre de rangs et optimise leurs effectifs.','Le calcul conserve les rangs et vise les effectifs indiqués dans « Régler chaque rang ».'][priorities.indexOf(c.priority)]}</small>
  <button id="optimize" class="main" onclick="autoLayout()">Répartir automatiquement</button><small id="feedback" role="status"></small></section>
- <section><h3><em>01</em>Sommier · mm</h3>${select('mode','Répartition',modes)}
+ ${group('01','Sommier · mm')}${select('mode','Répartition',modes)}
  <div class="grid">${field('W','Largeur',1)}${field('D','Profondeur',1)}${field('mx','Marges latérales')}${field('my','Avant et arrière')}</div>
- <small id="min"></small><button onclick="fit()">Ajuster au minimum</button></section>
- <section><h3><em>02</em>Implantation</h3>${select('order','Sens des rangs',orders)}
+ <small id="min"></small><button onclick="fit()">Ajuster au minimum</button></details>
+ ${group('02','Implantation')}${select('order','Sens des rangs',orders)}
  <label><input type="checkbox" id="alignEnds" ${c.alignEnds?'checked':''} onchange="c.alignEnds=this.checked;refresh()"> Aligner les axes aux extrémités</label>
  ${c.alignEnds?'<small>Les deux axes extérieurs sont communs aux rangs. Les écarts saisis deviennent des minimums. Le rang incomplet est lissé.</small>':''}
  <label><input type="checkbox" ${c.stagger?'checked':''} onchange="c.stagger=this.checked;refresh()"> Rangs en quinconce</label>
@@ -43,15 +57,15 @@ function controls(open=false){
  ${!c.alignEnds&&c.mode===modes[2]&&pipes.length%2?`<label><input type="checkbox" ${c.smooth?'checked':''} onchange="c.smooth=this.checked;render()"> Lisser le rang incomplet côté ut♯</label>`:''}
  <label><input type="checkbox" ${c.sort?'checked':''} onchange="c.sort=+this.checked;render()"> Trier par hauteur décroissante</label>
  <div class="grid"><label>Rangs<input id="ranks" type="number" min="1" max="${slots()}" value="${c.count.length}" onchange="resizeRows(this)"></label><label>Max. par rang<input id="limit" type="number" min="1" max="${MAX_PIPES}" value="${c.limit||''}" placeholder="Libre" onchange="resizeRows(this)"></label></div>
- <details ${open||c.space===spaces[3]?'open':''}><summary>Régler chaque rang</summary><small>Depuis l’arrière · capacité / écart en mm</small><div id="rows"></div></details></section>
+ <details id="rowDetails" ${open||c.space===spaces[3]?'open':''}><summary>Régler chaque rang</summary><small>Depuis l’arrière · capacité / écart en mm</small><div id="rows"></div></details></details>
  ${placementControls()}
- <section><h3><em>03</em>Espacement libre</h3>${select('space','Entre les tuyaux',spaces)}
+ ${group('03','Espacement libre')}${select('space','Entre les tuyaux',spaces)}
  ${c.space===spaces[2]?field('rate','% de la largeur moyenne'):c.space===spaces[3]?'':field('gap',c.space===spaces[0]?'Minimum horizontal (mm)':'Écart horizontal (mm)')}
- ${field('vertical','Entre les rangs (mm)')}<small>Les écarts sont mesurés entre les enveloppes. Les marges protègent le corps et le trou.</small></section>
- <section><h3><em>04</em>Zones interdites</h3><button onclick="zone(true)">+ Bande</button> <button onclick="zone(false)">+ Rectangle</button>
+ ${field('vertical','Entre les rangs (mm)')}<small>Les écarts sont mesurés entre les enveloppes. Les marges protègent le corps et le trou.</small></details>
+ ${group('04','Zones interdites')}<button onclick="zone(true)">+ Bande</button> <button onclick="zone(false)">+ Rectangle</button>
  <small>Les bandes repoussent les rangs vers l’arrière. Zones en miroir sur Ut#.</small>
  ${c.zones.some(z=>!z.band)?`<label><input type="checkbox" ${c.avoid?'checked':''} onchange="c.avoid=this.checked;render()"> Éviter les rectangles en décalant les rangs</label>`:''}
- ${c.zones.map((z,i)=>`<hr><b>${z.band?'Bande':'Rectangle'} ${i+1}</b> <button onclick="c.zones.splice(${i},1);refresh()">Retirer</button><div class="grid">${(z.band?['y','h']:['x','y','w','h']).map(k=>`<label>${({x:'X gauche',y:'Y avant',w:'Largeur',h:'Profondeur'})[k]}<input type="number" step="any" min="0" max="1000000" value="${z[k]}" onchange="updateNumber(this,c.zones[${i}],'${k}')"></label>`).join('')}</div>`).join('')}</section>
+ ${c.zones.map((z,i)=>`<hr><b>${z.band?'Bande':'Rectangle'} ${i+1}</b> <button onclick="c.zones.splice(${i},1);refresh()">Retirer</button><div class="grid">${(z.band?['y','h']:['x','y','w','h']).map(k=>`<label>${({x:'X gauche',y:'Y avant',w:'Largeur',h:'Profondeur'})[k]}<input type="number" step="any" min="0" max="1000000" value="${z[k]}" onchange="updateNumber(this,c.zones[${i}],'${k}')"></label>`).join('')}</div>`).join('')}</details>
  `
  rowInputs()
 }
@@ -102,7 +116,7 @@ function autoLayout(){
    return
  }
  c=result
- refresh($('panel').querySelector('details').open)
+ refresh($('rowDetails').open)
  $('feedback').className='success'
  $('feedback').textContent=c.count.length+(c.count.length===1?' rang':' rangs')+(model.per===2?' côté ut':'')+' · '+c.count.join(' / ')+(model.gaps.length?' · Écarts de '+fmt(Math.min(...model.gaps))+' à '+fmt(Math.max(...model.gaps))+' mm':'')
 }
