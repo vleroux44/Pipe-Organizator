@@ -117,19 +117,21 @@ function mobilePanel(settings){
 }
 function render(){
  recordChange()
+ markVariant()
  cleanup();cleanup=()=>{}
  model=layout(pipes,c)
  $('min').textContent='Minimum par sommier · '+model.minW+' × '+model.minD+' mm'
- $('nav').innerHTML=['Plan 2D','Rendu 3D','Coordonnées','Tuyaux'].map((s,j)=>`<button class="${view===j?'active':''}" onclick="view=${j};render()">${s}</button>`).join('')+(view===0?`<i></i><label><input type="checkbox" ${drawBodies?'checked':''} onchange="drawBodies=this.checked;render()"> Corps</label><label><input type="checkbox" ${notes?'checked':''} onchange="notes=this.checked;render()"> Notes</label>`:'')
+ $('nav').innerHTML=['Plan 2D','Rendu 3D','Coordonnées','Tuyaux','Variantes'].map((s,j)=>`<button class="${view===j?'active':''}" onclick="view=${j};render()">${s}</button>`).join('')+(view===0?`<i></i><label><input type="checkbox" ${drawBodies?'checked':''} onchange="drawBodies=this.checked;render()"> Corps</label><label><input type="checkbox" ${notes?'checked':''} onchange="notes=this.checked;render()"> Notes</label>`:'')
  const missing=pipes.filter(p=>!p.percage).length
- $('status').innerHTML=`<strong class="${model.errors.length?'fail':''}">${model.points.length} / ${pipes.length} placés · ${model.errors.join(' · ')||'Marges respectées'}</strong><i></i><span class="warn">Étude · sections estimées${missing?' · '+missing+' Ø à saisir':''}</span>`
+ $('status').innerHTML=view===4?'Étude · Cotes en mm par sommier · Sections estimées à vérifier':`<strong class="${model.errors.length?'fail':''}">${model.points.length} / ${pipes.length} placés · ${model.errors.join(' · ')||'Marges respectées'}</strong><i></i><span class="warn">Étude · sections estimées${missing?' · '+missing+' Ø à saisir':''}</span>`
  const p=model.points.find(p=>p.id===sel)||model.points[0]
- $('info').hidden=!showInfo
+ $('info').hidden=!showInfo||view===4
  $('info').innerHTML=`<b>${p.note.replace('#','♯')}</b> ${p.matiere} · R${p.r} ${model.per===2?p.cote:''}<span>X &nbsp;${fmt(p.x)}</span><span>Y &nbsp;${fmt(p.y)}</span><span>Ø trou &nbsp;${p.percage||'—'}</span><span>Corps &nbsp;${p.largeur} × ${p.profondeur}</span><i></i><button onclick="edit(${p.id})">Modifier</button><button aria-label="Masquer la fiche" onclick="showInfo=false;render()">×</button>`
  $('stage').innerHTML=''
  if(document.querySelector('main').classList.contains('settings')&&matchMedia('(max-width:850px)').matches)return
  if(view===0)plan()
  else if(view===1){try{scene3d()}catch(e){$('stage').textContent='WebGL 2 requis pour la 3D. '+e.message;console.error(e)}}
+ else if(view===4)variantsView()
  else table(view===3)
 }
 function plan(){

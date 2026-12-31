@@ -51,10 +51,24 @@ textarea{width:100%;font:12px monospace;border-radius:6px;border:1px solid #c3ce
  body:has(dialog[open]){overflow:hidden}
 }
 @media screen and (max-width:365px){header svg{display:none}header b{font-size:17px}header button{font-size:11px}}
-</style>
+
+.library{padding:16px;background:#f4f6f7;min-height:100%}
+.library .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:14px}
+.variant{border:1px solid #d5dfe1;background:white;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.variant:has(input:checked){border-color:#087468}
+.variant label{display:flex;align-items:center;gap:8px;font-size:15px;color:#183641;font-weight:600}
+.variant svg{width:100%;height:auto;background:#f6f8f8;border-radius:6px}
+.variant p{margin:0;flex:1}.variant small{margin:0}
+.variant .line{gap:7px}.library table{font-size:13px;margin:12px 0}
+.library th:first-child,.library td:first-child{text-align:left;left:0;position:sticky;background:#edf6f4}
+.library .scroll{overflow:auto}
+@media screen and (max-width:850px){.library{padding:9px}.library .bar{gap:4px}nav button{padding:5px}}
+#variantName{padding:7px 18px;background:#edf6f4}</style>
 <header><svg width="35" height="36" viewBox="0 0 35 36" stroke="#efbb79" stroke-width="4"><path d="M3 32V15M10 32V8M17 32V2M24 32V8M31 32V15"/></svg><b>Pipe-Organizator</b><span class="csv">CSV</span><select aria-label="Catalogue CSV" title="Catalogue CSV" id="catalog" onchange="chooseCatalog(this.value)"></select><i></i><button id="undo" title="Annuler (⌘Z ou Ctrl+Z)" onclick="travel(-1)">↶ Annuler</button><button id="redo" aria-label="Rétablir" title="Rétablir (⌘⇧Z ou Ctrl+Maj+Z)" onclick="travel(1)">↷</button><button onclick="share()">Partager</button><button onclick="openFile()">Importer</button><button onclick="save()">Enregistrer</button><button class="main" onclick="exportsMenu()">Exporter ↓</button></header>
 <div class="mobileOnly"><button class="active" onclick="mobilePanel(false)">Visualisation</button><button onclick="mobilePanel(true)">Réglages</button></div>
-<main><aside id="panel"></aside><article><nav id="nav"></nav><div id="stage"></div><div class="line" id="info"></div><footer id="status"></footer></article></main>
+<main><aside id="panel"></aside><article><nav id="nav"></nav><strong id="variantName" hidden></strong><div id="stage"></div><div class="line" id="info"></div><footer id="status"></footer></article></main>
 <dialog id="modal"></dialog><input type="file" id="file" accept=".csv,.json" hidden style="display:none">
+<script id="variantsData" type="text/plain">VARIANT_DATA</script>
 <script id="data" type="text/plain">CSV_DATA</script>
 <script>JS_CODE</script></html>

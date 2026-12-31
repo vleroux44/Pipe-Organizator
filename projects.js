@@ -247,7 +247,7 @@ async function loadHash(){
  try{
    const source=location.hash
    const p=await decodeProject(source)
-   if(location.hash===source){applyProject(p);openedLink={key:current.key,hash:source}}
+   if(location.hash===source){applyProject(p);openedLink={key:current.key,hash:source};markVariant()}
  }catch{
    if(!current)refresh()
    $('feedback').className='fail';$('feedback').textContent='Lien invalide. Configuration reçue ignorée.'

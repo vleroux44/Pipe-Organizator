@@ -51,11 +51,31 @@ textarea{width:100%;font:12px monospace;border-radius:6px;border:1px solid #c3ce
  body:has(dialog[open]){overflow:hidden}
 }
 @media screen and (max-width:365px){header svg{display:none}header b{font-size:17px}header button{font-size:11px}}
-</style>
+
+.library{padding:16px;background:#f4f6f7;min-height:100%}
+.library .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:14px}
+.variant{border:1px solid #d5dfe1;background:white;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.variant:has(input:checked){border-color:#087468}
+.variant label{display:flex;align-items:center;gap:8px;font-size:15px;color:#183641;font-weight:600}
+.variant svg{width:100%;height:auto;background:#f6f8f8;border-radius:6px}
+.variant p{margin:0;flex:1}.variant small{margin:0}
+.variant .line{gap:7px}.library table{font-size:13px;margin:12px 0}
+.library th:first-child,.library td:first-child{text-align:left;left:0;position:sticky;background:#edf6f4}
+.library .scroll{overflow:auto}
+@media screen and (max-width:850px){.library{padding:9px}.library .bar{gap:4px}nav button{padding:5px}}
+#variantName{padding:7px 18px;background:#edf6f4}</style>
 <header><svg width="35" height="36" viewBox="0 0 35 36" stroke="#efbb79" stroke-width="4"><path d="M3 32V15M10 32V8M17 32V2M24 32V8M31 32V15"/></svg><b>Pipe-Organizator</b><span class="csv">CSV</span><select aria-label="Catalogue CSV" title="Catalogue CSV" id="catalog" onchange="chooseCatalog(this.value)"></select><i></i><button id="undo" title="Annuler (⌘Z ou Ctrl+Z)" onclick="travel(-1)">↶ Annuler</button><button id="redo" aria-label="Rétablir" title="Rétablir (⌘⇧Z ou Ctrl+Maj+Z)" onclick="travel(1)">↷</button><button onclick="share()">Partager</button><button onclick="openFile()">Importer</button><button onclick="save()">Enregistrer</button><button class="main" onclick="exportsMenu()">Exporter ↓</button></header>
 <div class="mobileOnly"><button class="active" onclick="mobilePanel(false)">Visualisation</button><button onclick="mobilePanel(true)">Réglages</button></div>
-<main><aside id="panel"></aside><article><nav id="nav"></nav><div id="stage"></div><div class="line" id="info"></div><footer id="status"></footer></article></main>
+<main><aside id="panel"></aside><article><nav id="nav"></nav><strong id="variantName" hidden></strong><div id="stage"></div><div class="line" id="info"></div><footer id="status"></footer></article></main>
 <dialog id="modal"></dialog><input type="file" id="file" accept=".csv,.json" hidden style="display:none">
+<script id="variantsData" type="text/plain">ID;Nom;Description;Statut;Date;URL
+V01;Quatre rangs espacés;Les quatre rangs laissent au moins 53 mm entre les enveloppes voisines. Les 40 mm entre rangs utilisent toute la profondeur disponible, marges comprises.;À discuter;2026-12-31;https://vleroux44.github.io/Pipe-Organizator/#o2z=H4sIAAAAAAAAEzWJwQnAMAzEFtLj7BjizGL87AKl3T-EUhACoSqRUxjhwhliHAUhJjVJTJg3SZnz0yz8rK-xxXO_V_cGTRN101IAAAA
+V02;Trois rangs réguliers;Les écarts horizontaux sont les plus réguliers des cinq essais. Les 70 mm entre rangs dégagent les accès et il reste 18 mm en profondeur au-delà des marges.;À discuter;2026-12-31;https://vleroux44.github.io/Pipe-Organizator/#o2=W1swLDg3MCwxLDQyMCwyLDMwLDMsMzAsNCw3MCw3LFs5LDExLDE3XSw4LFsxMiwxMiwxMl0sOSwyLDEwLDIsMTIsMSwxOSx0cnVlXV0
+V03;Treize places à l’arrière;Le rang arrière accueille treize tuyaux par côté. Le jeu minimal descend à 2,7 mm entre enveloppes. Vérifier les saillies et les largeurs réelles avant de retenir cette implantation.;À discuter;2026-12-31;https://vleroux44.github.io/Pipe-Organizator/#o2z=H4sIAAAAAAAAEx3LsQnAMAwF0YWu0JccZM8iVGaBEO8fHDhed1XGTEMMN5ww4jBI48JJSoGEspmUnL9m4eg88sPiffbd_QE359G6UgAAAA
+V04;Quinconce compact · 17 mm;Les trois rangs arrière forment une suite de 10, 9 et 10 tuyaux. Le rang avant est plus ouvert. Les intervalles de 17 mm entre rangs occupent toute la profondeur prévue.;À discuter;2026-12-31;https://vleroux44.github.io/Pipe-Organizator/#o2z=H4sIAAAAAAAAEzWKwQmAQAwEG5pHNiq51BLytAHx-pdThIVhmK0yYhhiswPHjR0FQclIZEjNoOT8axJf6fP1v695onzZ_QCcyeXvVgAAAA
+V05;Quinconce compact · 10 mm;Les effectifs progressent de 7 à 11 côté ut. À encombrement égal à V04, les rangs sont rapprochés de 7 mm et le rang avant reçoit trois tuyaux de plus par côté.;À discuter;2026-12-31;https://vleroux44.github.io/Pipe-Organizator/#o2z=H4sIAAAAAAAAEzWJQQqAQAwDPzSHprp09y2lRz8g-n-pIoRMhmQaMQ2x2cBxY0fG6AoyWL2kYpJy_hQL7-tzFFznfaD1suoBpUFpU1oAAAA
+</script>
 <script id="data" type="text/plain">id;note;cote;matiere;largeur;profondeur;hauteur;pied;cheminee;bouchon;OP;OT;percage;dx;dy;source_section;source_hauteur
 1;Do1;Ut;Bois;74.8;115;1414;104;0;;29;17;;0;0;interpolation 6738-39 + P PDF;L + LP PDF
 2;Do#1;Ut#;Bois;71;113;1336;103;0;;29;17;;0;0;photo 6738-39 + P PDF;L + LP PDF
@@ -639,19 +659,21 @@ function mobilePanel(settings){
 }
 function render(){
  recordChange()
+ markVariant()
  cleanup();cleanup=()=>{}
  model=layout(pipes,c)
  $('min').textContent='Minimum par sommier · '+model.minW+' × '+model.minD+' mm'
- $('nav').innerHTML=['Plan 2D','Rendu 3D','Coordonnées','Tuyaux'].map((s,j)=>`<button class="${view===j?'active':''}" onclick="view=${j};render()">${s}</button>`).join('')+(view===0?`<i></i><label><input type="checkbox" ${drawBodies?'checked':''} onchange="drawBodies=this.checked;render()"> Corps</label><label><input type="checkbox" ${notes?'checked':''} onchange="notes=this.checked;render()"> Notes</label>`:'')
+ $('nav').innerHTML=['Plan 2D','Rendu 3D','Coordonnées','Tuyaux','Variantes'].map((s,j)=>`<button class="${view===j?'active':''}" onclick="view=${j};render()">${s}</button>`).join('')+(view===0?`<i></i><label><input type="checkbox" ${drawBodies?'checked':''} onchange="drawBodies=this.checked;render()"> Corps</label><label><input type="checkbox" ${notes?'checked':''} onchange="notes=this.checked;render()"> Notes</label>`:'')
  const missing=pipes.filter(p=>!p.percage).length
- $('status').innerHTML=`<strong class="${model.errors.length?'fail':''}">${model.points.length} / ${pipes.length} placés · ${model.errors.join(' · ')||'Marges respectées'}</strong><i></i><span class="warn">Étude · sections estimées${missing?' · '+missing+' Ø à saisir':''}</span>`
+ $('status').innerHTML=view===4?'Étude · Cotes en mm par sommier · Sections estimées à vérifier':`<strong class="${model.errors.length?'fail':''}">${model.points.length} / ${pipes.length} placés · ${model.errors.join(' · ')||'Marges respectées'}</strong><i></i><span class="warn">Étude · sections estimées${missing?' · '+missing+' Ø à saisir':''}</span>`
  const p=model.points.find(p=>p.id===sel)||model.points[0]
- $('info').hidden=!showInfo
+ $('info').hidden=!showInfo||view===4
  $('info').innerHTML=`<b>${p.note.replace('#','♯')}</b> ${p.matiere} · R${p.r} ${model.per===2?p.cote:''}<span>X &nbsp;${fmt(p.x)}</span><span>Y &nbsp;${fmt(p.y)}</span><span>Ø trou &nbsp;${p.percage||'—'}</span><span>Corps &nbsp;${p.largeur} × ${p.profondeur}</span><i></i><button onclick="edit(${p.id})">Modifier</button><button aria-label="Masquer la fiche" onclick="showInfo=false;render()">×</button>`
  $('stage').innerHTML=''
  if(document.querySelector('main').classList.contains('settings')&&matchMedia('(max-width:850px)').matches)return
  if(view===0)plan()
  else if(view===1){try{scene3d()}catch(e){$('stage').textContent='WebGL 2 requis pour la 3D. '+e.message;console.error(e)}}
+ else if(view===4)variantsView()
  else table(view===3)
 }
 function plan(){
@@ -1015,7 +1037,7 @@ async function loadHash(){
  try{
    const source=location.hash
    const p=await decodeProject(source)
-   if(location.hash===source){applyProject(p);openedLink={key:current.key,hash:source}}
+   if(location.hash===source){applyProject(p);openedLink={key:current.key,hash:source};markVariant()}
  }catch{
    if(!current)refresh()
    $('feedback').className='fail';$('feedback').textContent='Lien invalide. Configuration reçue ignorée.'
@@ -1028,6 +1050,115 @@ async function startApp(){
  window.addEventListener('hashchange',()=>{if(location.hash)loadHash();else applyProject({c:defaults})})
  if(location.hash)await loadHash()
  else refresh()
+}
+
+let variants=[],chosen=new Set(),comparison=false
+async function readVariants(text){
+ const lines=text.trim().split(/\r?\n/)
+ if(lines.shift()!=='ID;Nom;Description;Statut;Date;URL'||!lines.length)throw Error('En-tête ou liste invalide')
+ const ids=new Set()
+ return Promise.all(lines.map(async line=>{
+   const fields=line.split(';').map(x=>x.trim())
+   const [id,name,note,status,date,url]=fields
+   if(fields.length!==6||!/^V\d+$/.test(id)||ids.has(id))throw Error('Référence invalide')
+   ids.add(id)
+   const project=await decodeProject(url)
+   const c=validated(project.c),pipes=parse(project.data??baseCSV),m=layout(pipes,c)
+   return {id,name,note,status,date,url,project,c,m,pipes}
+ }))
+}
+function miniature({c,m},width,height){
+ const span=c.W*m.per+40*(m.per-1)
+ const shapes=m.points.map(p=>{
+   const x=p.x+p.dx+p.b*(c.W+40),y=c.D-p.y-p.dy
+   const w=Math.max(p.largeur,p.bouchon),d=Math.max(p.profondeur,p.bouchon)
+   const wood=p.matiere==='Bois'
+   return `<rect x="${x-w/2}" y="${y-d/2}" width="${w}" height="${d}" rx="${wood?0:w/2}" fill="${m.bad.has(p.id)?'#c94433':wood?'#bc7946':'#507c90'}"/>`
+ })
+ const boards=Array.from({length:m.per},(_,b)=>`<rect x="${b*(c.W+40)}" width="${c.W}" height="${c.D}" fill="#fffdf7" stroke="#799097" stroke-width="4"/>`)
+ return `<svg viewBox="${(span-width)/2-20} ${(c.D-height)/2-20} ${width+40} ${height+40}">${boards.join('')}${shapes.join('')}</svg>`
+}
+function features({c,m,pipes,project}){
+ const counts=b=>m.rows.map((_,i)=>m.points.filter(p=>p.b===b&&p.r===i+1).length).join(' · ')
+ const mm=x=>fmt(Math.round(x*10)/10)
+ return {'Catalogue':project.name||defaultName,'Sommier (mm)':c.W+' × '+c.D,'Surface par module':fmt(c.W*c.D/1e6)+' m²',
+ 'Rangs':m.rows.length,'Ut · arrière → avant':counts(0),'Ut♯':m.per===2?counts(1):'—',
+ 'Entre rangs':fmt(c.vertical)+' mm','Jeu horizontal calculé':m.gaps.length?mm(Math.min(...m.gaps))+' – '+mm(Math.max(...m.gaps))+' mm':'—',
+ 'Quinconce':c.stagger?'Oui':'Non','Lissage':c.smooth?'Oui':'Non','Marges X / Y':c.mx+' / '+c.my+' mm',
+ 'Tuyaux placés':m.points.length+' / '+pipes.length,'Contrôle':m.errors.join(' · ')||'Aucun conflit détecté'}
+}
+function openVariant(id){
+ const v=variants.find(v=>v.id===id)
+ view=0;showInfo=false
+ applyProject(v.project)
+ openedLink={key:current.key,hash:new URL(v.url).hash}
+ markVariant()
+ address()
+ $('stage').scrollTop=0
+}
+function drawVariants(message=''){
+ const list=variants.filter(v=>!comparison||chosen.has(v.id))
+ const width=Math.max(...list.map(v=>v.c.W*v.m.per+40*(v.m.per-1))),height=Math.max(...list.map(v=>v.c.D))
+ const metrics=list.map(features)
+ const table=comparison?`<div class="scroll"><table><thead><tr><th>Par sommier</th>${list.map(v=>'<th>'+v.id+'</th>').join('')}</tr></thead><tbody>${Object.keys(metrics[0]).map(k=>'<tr><td>'+k+'</td>'+metrics.map(f=>'<td>'+escapeText(f[k])+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`:''
+ $('stage').innerHTML=`<div class="library"><div class="bar">
+ <button class="main" id="compare" ${chosen.size<2?'disabled':''} onclick="comparison=!comparison;drawVariants()">${comparison?'Toutes les variantes':'Comparer la sélection'}</button>
+ <button onclick="variantsView()">Actualiser</button><small id="selection"></small></div>
+ <small>${escapeText(message||'Plans à la même échelle · Cocher au moins deux variantes pour les comparer.')}</small>
+ ${table}<div class="cards">${list.map((v,i)=>`<div class="variant">
+ <label><input type="checkbox" ${comparison?'hidden':''} ${chosen.has(v.id)?'checked':''} onchange="selectVariant('${v.id}',this.checked)"><strong>${v.id}</strong> ${escapeText(v.name)}</label>
+ ${miniature(v,width,height)}
+ <b>${metrics[i]['Sommier (mm)']} mm · ${v.m.rows.length} rangs · ${escapeText(v.status)}</b>
+ <small>${escapeText(metrics[i]['Contrôle'])} · ${escapeText(v.date)}</small>
+ <p>${escapeText(v.note)}</p><div class="line"><button class="main" onclick="openVariant('${v.id}')">Ouvrir</button><button onclick="copyVariant('${v.id}',this)">Copier le lien</button></div></div>`).join('')}</div></div>`
+ selectVariant()
+}
+function selectVariant(id,checked){
+ if(id)checked?chosen.add(id):chosen.delete(id)
+ $('compare').disabled=chosen.size<2
+ $('selection').textContent=chosen.size+' / '+variants.length+' sélectionnées'
+}
+async function copyVariant(id,button){
+ const url=variants.find(v=>v.id===id).url
+ try{await navigator.clipboard.writeText(url);button.textContent='Copié'}
+ catch{prompt('Copier le lien',url)}
+}
+let libraryRequest=0
+async function variantsView(){
+ const request=++libraryRequest
+ $('stage').innerHTML='<p>Chargement des variantes…</p>'
+ let data,message=''
+ try{
+   const url=location.protocol==='file:'?'https://vleroux44.github.io/Pipe-Organizator/variantes.csv':'variantes.csv'
+   const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(6000)})
+   if(!response.ok)throw Error()
+   data=await readVariants(await response.text())
+ }catch{
+   message='Bibliothèque distante indisponible · Copie intégrée'
+   data=variants.length?variants:await readVariants($('variantsData').textContent)
+ }
+ if(request!==libraryRequest||view!==4)return
+ variants=data
+ chosen=new Set(variants.filter(v=>chosen.has(v.id)).map(v=>v.id))
+ comparison=false
+ drawVariants(message)
+}
+
+// Identifier le lien d’origine sans modifier son fragment ni le CSV actif.
+function activeVariant(){
+ if(!openedLink||openedLink.key!==current.key)return ''
+ const match=variants.find(v=>v.url.endsWith(openedLink.hash))
+ if(match)return match.id+' · '+match.name
+ const row=$('variantsData').textContent.split(/\r?\n/).find(line=>line.endsWith(openedLink.hash))
+ if(!row)return ''
+ const [id,name]=row.split(';')
+ return id+' · '+name
+}
+function markVariant(){
+ const label=activeVariant()
+ $('variantName').textContent=label
+ $('variantName').hidden=!label||view===4
+ document.title='Pipe-Organizator · '+(label||catalogName)
 }
 
 function scene3d(){

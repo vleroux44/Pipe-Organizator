@@ -4,6 +4,12 @@
 
 En ligne, utiliser **Partager → Copier le lien** pour transmettre une configuration. Hors ligne, ouvrir **index.html** par double-clic dans Chrome. Tout est intégré, y compris Three.js et le CSV initial. La 3D demande WebGL. Enregistrer chaque variante en JSON puis utiliser **Importer** pour la reprendre. Fermer sans enregistrer perd les modifications. Le PDF fourni illustre le réglage initial.
 
+## Bibliothèque de variantes
+
+Dans **Variantes**, cocher au moins deux fiches et choisir **Comparer la sélection**. Les miniatures partagent une échelle commune à largeur de carte égale. Les effectifs indiquent les tuyaux placés, de l’arrière vers l’avant. Le jeu horizontal est calculé entre les enveloppes réservées. Les mesures physiques et les perçages restent à contrôler.
+
+**Ouvrir** charge le projet dans le plan. **Copier le lien** conserve le lien original. Pour mettre la bibliothèque à jour, ajouter une ligne dans [variantes.csv](./variantes.csv) avec un identifiant unique V suivi de chiffres. Le séparateur est le point-virgule, à éviter dans les champs. Le fichier est public. Relancer `python3 build.py` pour actualiser également la copie hors ligne et les références intégrées au plan.
+
 ## Sur téléphone
 
 Ouvrir **Réglages** pour modifier le sommier, puis **Visualisation** pour revenir au plan. Pour éditer un tuyau, toucher le tuyau sur le plan puis **Modifier**, ou ouvrir **Tuyaux** et utiliser le bouton **Modifier** de la ligne. Les mesures acceptent la virgule ou le point. **Appliquer** valide la modification. Enregistrer le projet ou copier son lien pour le retrouver.
