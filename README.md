@@ -4,6 +4,10 @@
 
 En ligne, utiliser **Partager → Copier le lien** pour transmettre une configuration. Hors ligne, ouvrir **index.html** par double-clic dans Chrome. Tout est intégré, y compris Three.js et le CSV initial. La 3D demande WebGL. Enregistrer chaque variante en JSON puis utiliser **Importer** pour la reprendre. Fermer sans enregistrer perd les modifications. Le PDF fourni illustre le réglage initial.
 
+## Sur téléphone
+
+Ouvrir **Réglages** pour modifier le sommier, puis **Visualisation** pour revenir au plan. Pour éditer un tuyau, toucher le tuyau sur le plan puis **Modifier**, ou ouvrir **Tuyaux** et utiliser le bouton **Modifier** de la ligne. Les mesures acceptent la virgule ou le point. **Appliquer** valide la modification. Enregistrer le projet ou copier son lien pour le retrouver.
+
 ## Comparer des implantations
 
 Choisir le sommier, le sens et l’espacement, puis cliquer sur **Répartir automatiquement**. Les trois priorités utilisent les mêmes limites de largeur, profondeur, marges, zones interdites, espacement entre les rangs et maximum par rang. Effacer le maximum pour le laisser libre.

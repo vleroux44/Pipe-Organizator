@@ -106,6 +106,15 @@ function autoLayout(){
 }
 function fit(){c.W=Math.max(1,model.minW);c.D=Math.max(1,layout(pipes,c).minD);refresh()}
 function refresh(open=false){controls(open);zoom=1;pan=[0,0];render()}
+matchMedia('(max-width:850px)').addEventListener('change',()=>mobilePanel(false))
+function mobilePanel(settings){
+ document.querySelector('main').classList.toggle('settings',settings)
+ document.querySelectorAll('.mobileOnly button').forEach((b,i)=>b.classList.toggle('active',i===+settings))
+ if(!settings){
+   render()
+   if(document.querySelector('.mobileOnly').offsetHeight&&window.scrollY>document.querySelector('header').offsetHeight)document.querySelector('.mobileOnly').scrollIntoView()
+ }
+}
 function render(){
  recordChange()
  cleanup();cleanup=()=>{}
@@ -118,6 +127,7 @@ function render(){
  $('info').hidden=!showInfo
  $('info').innerHTML=`<b>${p.note.replace('#','♯')}</b> ${p.matiere} · R${p.r} ${model.per===2?p.cote:''}<span>X &nbsp;${fmt(p.x)}</span><span>Y &nbsp;${fmt(p.y)}</span><span>Ø trou &nbsp;${p.percage||'—'}</span><span>Corps &nbsp;${p.largeur} × ${p.profondeur}</span><i></i><button onclick="edit(${p.id})">Modifier</button><button aria-label="Masquer la fiche" onclick="showInfo=false;render()">×</button>`
  $('stage').innerHTML=''
+ if(document.querySelector('main').classList.contains('settings')&&matchMedia('(max-width:850px)').matches)return
  if(view===0)plan()
  else if(view===1){try{scene3d()}catch(e){$('stage').textContent='WebGL 2 requis pour la 3D. '+e.message;console.error(e)}}
  else table(view===3)
@@ -153,8 +163,8 @@ function plan(){
  box()
  let start
  el.onpointerdown=e=>{start=[e.clientX,e.clientY,...pan,e.target.closest('[data-id]')];el.setPointerCapture(e.pointerId)}
- el.onpointermove=e=>{if(!start)return;let s=el.getScreenCTM().a;pan=[start[2]-(e.clientX-start[0])/s,start[3]-(e.clientY-start[1])/s];box()}
- el.onpointerup=e=>{if(start&&start[4]&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<4){showInfo=true;sel=+start[4].dataset.id;render()}start=null}
+ el.onpointermove=e=>{if(!start)return;if(e.pointerType==='touch'&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<12)return;let s=el.getScreenCTM().a;pan=[start[2]-(e.clientX-start[0])/s,start[3]-(e.clientY-start[1])/s];box()}
+ el.onpointerup=e=>{if(start&&start[4]&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<(e.pointerType==="touch"?12:4)){showInfo=true;sel=+start[4].dataset.id;render()}start=null}
  el.onpointercancel=()=>start=null
  el.onwheel=e=>{e.preventDefault();scaleBy(e.deltaY>0?.9:1.1)}
 }
@@ -162,18 +172,53 @@ function scaleBy(a){zoom=Math.min(15,Math.max(.25,zoom*a));plan()}
 function table(data){
  let cols=data?['N°','Note','Matière','Larg.','Prof.','Haut.','Pied','Chem.','Ø bouchon','OP','OT','Ø trou','ΔX','ΔY','Section','Hauteur']:['Sommier','Rang','N°','Note','X (mm)','Y (mm)','Ø trou (mm)']
  let rows=data?pipes:model.points.slice().sort((a,b)=>a.b-b.b||a.r-b.r||a.x-b.x)
- $('stage').innerHTML='<div class="sheet"><table><thead><tr>'+cols.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(p=>'<tr onclick="edit('+p.id+')">'+(data?[p.id,p.note,p.matiere,...numeric.map(k=>p[k]||'—'),p.source_section,p.source_hauteur]:[model.per===2?p.cote:'Unique',p.r,p.id,p.note,fmt(p.x),fmt(p.y),p.percage||'—']).map(x=>'<td>'+escapeText(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
+ $('stage').innerHTML='<div class="sheet"><table><thead><tr><th class="mobileEdit">Édition</th>'+cols.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(p=>'<tr onclick="edit('+p.id+')"><td class="mobileEdit"><button type="button" aria-label="Modifier '+p.note+'">Modifier</button></td>'+(data?[p.id,p.note,p.matiere,...numeric.map(k=>p[k]||'—'),p.source_section,p.source_hauteur]:[model.per===2?p.cote:'Unique',p.r,p.id,p.note,fmt(p.x),fmt(p.y),p.percage||'—']).map(x=>'<td>'+escapeText(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
 }
-function modal(html){$('modal').innerHTML=html+'<button onclick="$(\'modal\').close()">Fermer</button>';$('modal').showModal()}
+function modal(html,editor=false){
+ const dialog=$('modal')
+ dialog.innerHTML=html+(editor?'':`<button onclick="$('modal').close()">Fermer</button>`)
+ dialog.showModal()
+ if(!editor)return
+ const viewport=window.visualViewport
+ function resize(){
+   const height=viewport?.height||innerHeight
+   dialog.style.setProperty('--available',Math.floor(height*.94)+'px')
+   dialog.style.setProperty('--dialogTop',((viewport?.offsetTop||0)+height*.03)+'px')
+   const field=document.activeElement
+   if(field?.matches('#edit input'))field.scrollIntoView({block:'nearest'})
+ }
+ resize()
+ viewport?.addEventListener('resize',resize)
+ viewport?.addEventListener('scroll',resize)
+ dialog.addEventListener('close',()=>{
+   viewport?.removeEventListener('resize',resize)
+   viewport?.removeEventListener('scroll',resize)
+ },{once:true})
+}
 function edit(id){
  const p=pipes[id-1]
- modal(`<h2>${p.note} · ${p.matiere}</h2><p>${escapeText(p.source_section)} · ${escapeText(p.source_hauteur)}</p><form id="edit"><div class="grid">${numeric.map((k,i)=>`<label>${['Largeur','Profondeur','Hauteur totale','Pied','Cheminée','Ø bouchon','OP du PDF','OT du PDF','Ø perçage','ΔX corps','ΔY corps'][i]}<input name="${k}" type="number" step="any" value="${p[k]||''}" ${k==='profondeur'&&p.matiere==='Métal'?'disabled':''}></label>`).join('')}</div><p>En mm. ΔX et ΔY situent le centre du corps par rapport au pied.</p><button class="main">Appliquer</button></form>`)
+ const sheet=$('stage').querySelector('.sheet')
+ modal(`<form id="edit"><h2 class="editTitle" tabindex="-1" autofocus>${p.note} · ${p.matiere} · mm</h2><div class="editFields"><p>${escapeText(p.source_section)} · ${escapeText(p.source_hauteur)}</p><div class="grid">${numeric.map((k,i)=>`<label>${['Largeur','Profondeur','Hauteur totale','Pied','Cheminée','Ø bouchon','OP du PDF','OT du PDF','Ø perçage','ΔX corps','ΔY corps'][i]}<input name="${k}" type="${matchMedia('(pointer:coarse)').matches||matchMedia('(max-width:850px)').matches?'text':'number'}" step="any" inputmode="${['dx','dy'].includes(k)?'text':'decimal'}" value="${p[k]||''}" ${k==='profondeur'&&p.matiere==='Métal'?'disabled':''}></label>`).join('')}</div><p>En mm. ΔX et ΔY situent le centre du corps par rapport au pied.</p></div><div class="editActions"><button type="button" onclick="$('modal').close()">Annuler</button><button class="main">Appliquer</button></div></form>`,true)
  $('edit').onsubmit=e=>{
  e.preventDefault()
  let q={...p,...Object.fromEntries(new FormData(e.target))}
+ for(const [key,value] of new FormData(e.target)){
+   const v=value.trim().replace(',','.')
+   if(v&&!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(v)){
+     const field=e.target.elements[key]
+     field.setCustomValidity('Saisir une valeur numérique en mm.')
+     field.oninput=()=>field.setCustomValidity('')
+     field.reportValidity()
+     return
+   }
+   q[key]=v
+ }
  if(p.matiere==='Métal')q.profondeur=q.largeur
  for(const k of numeric)if(+q[k]!==p[k]&&['largeur','profondeur','bouchon','hauteur','pied','cheminee'].includes(k))q[['hauteur','pied','cheminee'].includes(k)?'source_hauteur':'source_section']='Saisie atelier'
- try{pipes=parse(csv(pipes.map(a=>a===p?q:a)));sel=id;$('modal').close();render()}catch(err){alert(err.message)}
+ try{pipes=parse(csv(pipes.map(a=>a===p?q:a)));sel=id;$('modal').close()
+ const top=sheet?.scrollTop,left=sheet?.scrollLeft
+ render()
+ if(sheet)$('stage').querySelector('.sheet')?.scrollTo(left,top)}catch(err){alert(err.message)}
  }
 }
 function zone(band){c.zones.push({band,x:40,y:Math.round(c.D/2),w:100,h:25});refresh()}
