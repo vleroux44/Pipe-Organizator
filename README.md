@@ -46,11 +46,11 @@ Les positions manuelles priment sur les règles, qui priment sur le placement au
 
 ### Alignement des extrémités
 
-Dans Implantation, **Aligner les axes aux extrémités** place le premier et le dernier axe de chaque rang à la même distance du bord, soit la marge latérale plus la moitié de la plus grande largeur réservée. Un tuyau isolé reste centré. Les écarts deviennent des minimums. Le rang incomplet est lissé automatiquement et le quinconce décale uniquement les tuyaux intérieurs. Si la place manque, relancer la répartition automatique. L’option est désactivée pour les anciens liens.
+Dans **Implantation → Géométrie des rangs**, **Aligner les axes aux extrémités** place le premier et le dernier axe de chaque rang à la même distance du bord, soit la marge latérale plus la moitié de la plus grande largeur réservée. Un tuyau isolé reste centré. Les écarts deviennent des minimums. Le rang incomplet est lissé automatiquement et le quinconce décale uniquement les tuyaux intérieurs. Si la place manque, relancer la répartition automatique. L’option est désactivée pour les anciens liens.
 
 ### Quinconce et lissage
 
-Dans Implantation, activer **Rangs en quinconce**. Lorsque deux rangs voisins diffèrent d’un tuyau, chaque axe du rang court est à mi-distance des deux axes voisins du rang long, dans les deux sens et sur chaque sommier. Par exemple, les axes 50, 130 et 230 mm donnent 90 et 180 mm. Sur une suite 5–4–5, les deux rangs de cinq partagent leurs axes. Cette règle prime sur l’alignement des extrémités et le lissage. Les écarts saisis servent de minimums. Le décalage manuel ne concerne que les rangs sans voisin à un tuyau près.
+Dans **Implantation → Géométrie des rangs**, activer **Rangs en quinconce**. Lorsque deux rangs voisins diffèrent d’un tuyau, chaque axe du rang court est à mi-distance des deux axes voisins du rang long, dans les deux sens et sur chaque sommier. Par exemple, les axes 50, 130 et 230 mm donnent 90 et 180 mm. Sur une suite 5–4–5, les deux rangs de cinq partagent leurs axes. Cette règle prime sur l’alignement des extrémités et le lissage. Les écarts saisis servent de minimums. Le décalage manuel ne concerne que les rangs sans voisin à un tuyau près.
 
 Avec deux sommiers, **Lisser le rang incomplet côté ut♯** répartit la place libérée entre les intervalles du rang concerné, y compris en mode fixe. Seul ce rang perd la symétrie exacte. Un tuyau isolé est centré dans la portée du rang. Prévoir au moins deux places côté ut sur ce rang pour avoir un vis-à-vis.
 
