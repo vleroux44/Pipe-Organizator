@@ -8,6 +8,42 @@ function retain(list,state){
  list.push(state)
 }
 function optimize(pipes,config){
+ if(!config.stagger)return optimizeRows(pipes,config)
+ // La géométrie exacte dépend des deux voisins. Tester les découpages
+ // avec et sans réserve, puis les transferts d'une place entre rangs.
+ const seeds=[]
+ for(const stagger of [true,false]){
+   const seed=optimizeRows(pipes,{...config,stagger})
+   if(!seed)continue
+   seed.stagger=true
+   if(!layout(pipes,seed).errors.length)return seed
+   seeds.push(seed)
+ }
+ if(config.priority===priorities[0]&&seeds.length){
+   const start=Math.min(...seeds.map(s=>s.count.length))
+   for(let n=start+1;n<=Math.min(start+2,pipes.length);n++){
+     const seed=optimizeRows(pipes,{...config,priority:priorities[1],count:Array(n).fill(1)})
+     if(!seed)continue
+     seed.priority=config.priority
+     if(!layout(pipes,seed).errors.length)return seed
+     seeds.push(seed)
+   }
+ }
+ let attempts=0
+ for(const seed of seeds){
+   const n=seed.count.length
+   for(let delta=1;delta<n;delta++)for(let i=0;i<n;i++)for(const j of [i-delta,i+delta]){
+     if(j<0||j>=n||seed.count[i]<2||config.limit&&seed.count[j]>=config.limit)continue
+     const count=seed.count.slice()
+     count[i]--;count[j]++
+     const trial={...seed,count}
+     if(!layout(pipes,trial).errors.length)return trial
+     if(++attempts>=800)return null
+   }
+ }
+ return null
+}
+function optimizeRows(pipes,config){
  const groups=groupsFor(pipes,config)
  const c={...withEndAxes(config,groups),avoid:config.avoid||config.zones.some(z=>!z.band)}
  const N=groups.length,usable=c.W-2*c.mx-(c.stagger&&!c.alignEnds?c.offset:0)
@@ -66,5 +102,5 @@ function optimize(pipes,config){
  delete c.radius
  c.count=best.counts
  c.gaps=c.count.map((_,r)=>c.gaps[r]??c.gap)
- return layout(pipes,c).errors.length?null:c
+ return !c.stagger&&layout(pipes,c).errors.length?null:c
 }

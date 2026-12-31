@@ -77,7 +77,7 @@
  verify(parse(restored.data).length===8)
  verify(validated(restored.c).count.join()===auto.count.join())
  const offset=15
- const q={...base,mode:modes[2],W:520,count:[5,6,7,9,10],stagger:true,offset,smooth:true}
+ const q={...base,mode:modes[2],W:520,count:[5,6,7,9,10],stagger:false,offset,smooth:true}
  const smooth=layout(data,q),strict=layout(data,{...q,smooth:false})
  verify(!smooth.errors.length&&smooth.points.length===73)
  verify(smooth.points.filter(p=>p.r<5||!p.b).every(p=>p.x===strict.points.find(t=>t.id===p.id).x))
@@ -85,6 +85,21 @@
  const equal=data.slice(0,8).map(p=>({...p,largeur:20,profondeur:20}))
  const zig=layout(equal,{...base,count:[4,4],stagger:true,offset})
  verify(zig.points[4].x-zig.points[0].x===offset)
+ for(const count of [[5,4],[4,5],[5,4,5],[4,5,6,5],[6,5,4],[2,1]]){
+   for(const alignEnds of [true,false])for(const space of spaces){
+     const cfg={...base,count,alignEnds,space,stagger:true,offset:500,D:900}
+     const result=layout(data.slice(0,count.reduce((s,n)=>s+n)),cfg)
+     verify(!result.errors.length)
+     for(let r=1;r<count.length;r++){
+       const [short,long]=[r,r+1].map(i=>result.points.filter(p=>p.r===i).map(p=>p.x)).sort((a,b)=>a.length-b.length)
+       verify(short.every((x,j)=>Math.abs(x-(long[j]+long[j+1])/2)<EPS))
+     }
+   }
+ }
+ const splitZig=layout(data.slice(0,19),{...base,mode:modes[2],count:[5,5],stagger:true,offset:1000})
+ verify(!splitZig.errors.length)
+ const side=r=>splitZig.points.filter(p=>p.b&&p.r===r).map(p=>p.x)
+ verify(side(2).every((x,i)=>Math.abs(x-(side(1)[i]+side(1)[i+1])/2)<EPS))
  const shared=await decodeProject(await encodeProject({c:q,data:baseCSV,name:defaultName}))
  verify(JSON.stringify(layout(data,validated(shared.c)).points)===JSON.stringify(smooth.points))
  const old='#org1='+base64url(new TextEncoder().encode(JSON.stringify({c:base})))
@@ -104,6 +119,7 @@
    for(let b=0;b<result.per;b++)for(let r=1;r<=result.rows.length;r++){
      const xs=result.points.filter(p=>p.b===b&&p.r===r).map(p=>p.x)
      if(xs.length<2)continue
+     if(stagger&&[r-1,r+1].some(i=>result.points.filter(p=>p.b===b&&p.r===i).length===xs.length+1))continue
      verify(Math.abs(Math.min(...xs)-62.4)<EPS)
      verify(Math.abs(Math.max(...xs)-(chosen.W-62.4))<EPS)
    }

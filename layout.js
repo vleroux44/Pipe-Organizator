@@ -114,19 +114,112 @@ function placeFront(front,shape){
  for(const z of shape.blocks)if(front<z.y+z.h-EPS&&front+shape.depth>z.y+EPS)front=z.y+z.h
  return front
 }
+// Les rangs liés par une différence d'une place partagent une grille
+// par effectif. Un rang court est obtenu par moyennes successives.
+function midpointRows(shapes,c,per){
+ const mid=xs=>xs.slice(1).map((x,i)=>(xs[i]+x)/2)
+ const linked=new Map()
+ for(let b=0;b<per;b++){
+   const rows=shapes.map((s,r)=>{
+     const indices=s.a.map((g,i)=>i).filter(i=>s.a[i].pair[b])
+     return {s,r,indices,n:indices.length}
+   })
+   for(let start=0;start<rows.length;){
+     let end=start+1
+     while(end<rows.length&&rows[end].n&&rows[end-1].n&&Math.abs(rows[end].n-rows[end-1].n)===1)end++
+     const chain=rows.slice(start,end)
+     start=end
+     if(chain.length===1)continue
+     const count=Math.max(...chain.map(row=>row.n))
+     const requirements=new Map()
+     let edgeL=0,edgeR=0
+     for(const {s,r,indices,n} of chain){
+       const w=indices.map(i=>s.a[i].width)
+       if(n===count){
+         edgeL=Math.max(edgeL,w[0]/2)
+         edgeR=Math.max(edgeR,w[n-1]/2)
+       }
+       const steps=requirements.get(n)||Array(n-1).fill(0)
+       for(let j=0;j<n-1;j++){
+         const half=(w[j]+w[j+1])/2
+         const gap=c.space===spaces[2]?half*c.rate/100:c.space===spaces[3]?c.gaps[r]??c.gap:c.gap
+         steps[j]=Math.max(steps[j],half+gap)
+       }
+       requirements.set(n,steps)
+     }
+     if(c.alignEnds)edgeL=edgeR=c.radius
+     // Agrandir les intervalles sources si les tuyaux du rang court
+     // exigent davantage de place. Les moyennes restent exactes.
+     const steps=requirements.get(count)
+     let actual=steps.slice()
+     for(let n=count-1;requirements.has(n);n--){
+       actual=mid(actual)
+       const needed=requirements.get(n)
+       for(let j=0;j<needed.length;j++){
+         const extra=needed[j]-actual[j]
+         if(extra<=EPS)continue
+         for(let k=j;k<=j+count-n;k++)steps[k]+=extra
+         actual=steps.slice()
+         for(let k=count;k>n;k--)actual=mid(actual)
+       }
+     }
+     const length=edgeL+edgeR+steps.reduce((a,v)=>a+v,0)
+     const bonus=c.alignEnds||c.space===spaces[0]?Math.max(0,c.W-2*c.mx-length)/(count-1):0
+     const xs=[(c.W-length-bonus*(count-1))/2+edgeL]
+     for(const step of steps)xs.push(xs.at(-1)+step+bonus)
+     const grid=new Map([[count,xs]])
+     for(let n=count-1;requirements.has(n);n--)grid.set(n,mid(grid.get(n+1)))
+     for(const {s,indices,n} of chain){
+       const axes=b?s.mirror:s.centers
+       indices.forEach((i,j)=>axes[i]=grid.get(n)[j])
+       linked.set(s,Math.max(length,linked.get(s)||0))
+     }
+   }
+ }
+ for(const [s,len] of linked){
+   s.len=Math.max(len,s.len)
+   s.blocks=rowBlocks(c,s.a,s.centers,s.mirror)
+   s.gaps=[]
+   for(let b=0;b<per;b++){
+     const xs=b?s.mirror:s.centers
+     let last
+     s.a.forEach((g,i)=>{
+       if(!g.pair[b])return
+       if(last!==undefined)s.gaps.push(xs[i]-xs[last]-(g.width+s.a[last].width)/2)
+       last=i
+     })
+   }
+ }
+}
 function layout(pipes,c){
  const per=c.mode===modes[2]?2:1, points=[], errors=[], bad=new Set()
  const groups=groupsFor(pipes,c)
  c=withEndAxes(c,groups)
  let cursor=0,max=0
- const shapes=c.count.map((n,r)=>{
-   const row=rowShape(groups.slice(cursor,cursor+n),r,c)
+ const slices=c.count.map(n=>{
+   const slice=groups.slice(cursor,cursor+n)
    cursor+=n
+   return slice
+ })
+ const shapes=c.count.map((n,r)=>{
+   const linked=c.stagger&&[slices[r-1],slices[r+1]].some(other=>{
+     if(!other)return false
+     for(let b=0;b<per;b++){
+       const n=slices[r].filter(g=>g.pair[b]).length,m=other.filter(g=>g.pair[b]).length
+       if(n&&m&&Math.abs(n-m)===1)return true
+     }
+     return false
+   })
+   const row=rowShape(slices[r],r,linked?{...c,stagger:false}:c)
    max=Math.max(max,row.len)
    if(c.limit&&row.a.length>c.limit)errors.push('Rang '+(r+1)+' au-delà du maximum')
    if(!row.a.length)errors.push('Rang '+(r+1)+' vide')
    return row
  })
+ if(c.stagger){
+   midpointRows(shapes,c,per)
+   max=Math.max(...shapes.map(s=>s.len))
+ }
  const centers=[]
  let front=c.my
  for(let r=shapes.length-1;r>=0;r--){

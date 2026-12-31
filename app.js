@@ -39,7 +39,7 @@ function controls(open=false){
  <label><input type="checkbox" id="alignEnds" ${c.alignEnds?'checked':''} onchange="c.alignEnds=this.checked;refresh()"> Aligner les axes aux extrémités</label>
  ${c.alignEnds?'<small>Les deux axes extérieurs sont communs aux rangs. Les écarts saisis deviennent des minimums. Le rang incomplet est lissé.</small>':''}
  <label><input type="checkbox" ${c.stagger?'checked':''} onchange="c.stagger=this.checked;refresh()"> Rangs en quinconce</label>
- ${c.stagger?field('offset','Décalage entre rangs voisins (mm)')+(c.alignEnds?'<small>Seuls les tuyaux intérieurs sont décalés.</small>':'<small>Les rangs alternent à gauche et à droite de la moitié du décalage.</small>'):''}
+ ${c.stagger?'<small>À un tuyau près, chaque axe du rang court tombe au milieu de deux axes du rang long. Cette règle prime sur l’alignement des extrémités.</small>'+field('offset','Décalage des rangs hors quinconce exact (mm)'):''}
  ${!c.alignEnds&&c.mode===modes[2]&&pipes.length%2?`<label><input type="checkbox" ${c.smooth?'checked':''} onchange="c.smooth=this.checked;render()"> Lisser le rang incomplet côté ut♯</label>`:''}
  <label><input type="checkbox" ${c.sort?'checked':''} onchange="c.sort=+this.checked;render()"> Trier par hauteur décroissante</label>
  <div class="grid"><label>Rangs<input id="ranks" type="number" min="1" max="${slots()}" value="${c.count.length}" onchange="resizeRows(this)"></label><label>Max. par rang<input id="limit" type="number" min="1" max="${MAX_PIPES}" value="${c.limit||''}" placeholder="Libre" onchange="resizeRows(this)"></label></div>

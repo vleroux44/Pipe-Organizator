@@ -28,7 +28,7 @@ Dans Implantation, **Aligner les axes aux extrémités** place le premier et le 
 
 ### Quinconce et lissage
 
-Dans Implantation, activer **Rangs en quinconce**. Un décalage de 15 mm réserve 15 mm de largeur et décale alternativement les rangs de −7,5 et +7,5 mm. Avec des tuyaux de tailles différentes, le décalage reste constant. Relancer la répartition automatique si la largeur manque.
+Dans Implantation, activer **Rangs en quinconce**. Lorsque deux rangs voisins diffèrent d’un tuyau, chaque axe du rang court est à mi-distance des deux axes voisins du rang long, dans les deux sens et sur chaque sommier. Par exemple, les axes 50, 130 et 230 mm donnent 90 et 180 mm. Sur une suite 5–4–5, les deux rangs de cinq partagent leurs axes. Cette règle prime sur l’alignement des extrémités et le lissage. Les écarts saisis servent de minimums. Le décalage manuel ne concerne que les rangs sans voisin à un tuyau près.
 
 Avec deux sommiers, **Lisser le rang incomplet côté ut♯** répartit la place libérée entre les intervalles du rang concerné, y compris en mode fixe. Seul ce rang perd la symétrie exacte. Un tuyau isolé est centré dans la portée du rang. Prévoir au moins deux places côté ut sur ce rang pour avoir un vis-à-vis.
 
