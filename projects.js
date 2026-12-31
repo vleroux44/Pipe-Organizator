@@ -12,7 +12,7 @@ function updateMenu(){
  if(!library.has(catalogName))select.add(new Option(catalogName+' * · '+pipes.length,catalogName,false,true))
  select.add(new Option('＋ Ajouter un CSV…',''))
  select.add(new Option('↓ Télécharger le CSV actif','/download'))
- document.title='Organizator · '+catalogName
+ document.title='Pipe-Organizator · '+catalogName
 }
 function remember(name,data,persist=true){
  const root=name.replace(/[\/\\]/g,'-').trim().slice(0,100)||'Catalogue'
@@ -62,7 +62,7 @@ function applyProject(p){
  otherConfig=null;c=next;pipes=list;sel=1
  refresh()
 }
-function save(){download('Organizator.json',JSON.stringify(project()),'application/json')}
+function save(){download('Pipe-Organizator.json',JSON.stringify(project()),'application/json')}
 function openFile(onlyCSV=false){
  $('file').value='';$('file').accept=onlyCSV?'.csv':'.csv,.json';$('file').click()
 }
@@ -169,8 +169,9 @@ async function encodeProject(p){
  return '#o2='+base64url(bytes)
 }
 async function decodeProject(link){
+ if(link.trim()==='https://vleroux44.github.io/Pipe-Organizator/')return {c:structuredClone(defaults),data:baseCSV,name:defaultName}
  const found=link.trim().match(/#(org1|o2)(z?)=([A-Za-z0-9_-]+)$/)
- if(!found||found[3].length>1500000)throw Error('Lien Organizator invalide ou incomplet.')
+ if(!found||found[3].length>1500000)throw Error('Lien Pipe-Organizator invalide ou incomplet.')
  let bytes=bytes64(found[3])
  if(found[2])bytes=await transform(bytes,new DecompressionStream('gzip'))
  const payload=JSON.parse(new TextDecoder().decode(bytes))
@@ -186,13 +187,16 @@ async function decodeProject(link){
  const lines=baseCSV.split('\n')
  return {c:q,data:rows?rows.map((line,i)=>line??lines[i]).join('\n'):baseCSV,name}
 }
+const initialHash=encodeProject({c:defaults,data:baseCSV,name:defaultName})
 let urlTimer
 async function address(){
  const state=current
  const hash=await encodeProject(state.p)
  if(state!==current)return address()
- try{if(location.hash!==hash)history.replaceState(null,'',hash)}catch{}
- return location.href.split('#')[0]+hash
+ const base=location.href.split('#')[0]
+ const fragment=location.protocol!=='file:'&&hash===await initialHash?'':hash
+ try{if(location.hash!==fragment)history.replaceState(null,'',base+fragment)}catch{}
+ return base+fragment
 }
 function scheduleURL(){
  clearTimeout(urlTimer)
@@ -209,7 +213,7 @@ function copyAction(button,out){
 async function share(){
  const local=location.protocol==='file:'
  modal(`<h2>Partager la configuration</h2><p>Le lien contient les réglages et le catalogue actif, y compris les mesures modifiées.</p>
- ${local?'<p>En mode local, envoyer le code ci-dessous avec une copie d’Organizator.html. Sur l’autre ordinateur, ouvrir le fichier puis coller le code dans <b>Partager</b>.</p>':''}
+ ${local?'<p>En mode local, envoyer le code ci-dessous avec une copie du fichier index.html. Sur l’autre ordinateur, ouvrir le fichier puis coller le code dans <b>Partager</b>.</p>':''}
  <textarea id="outgoing" aria-label="Configuration à partager" rows="3" readonly></textarea>
  <button class="main" id="copy" disabled>Copier ${local?'le code':'le lien'}</button>
  ${local?'<details><summary>Lien complet pour cet ordinateur</summary><p>Ce lien contient le chemin local du fichier.</p><textarea id="fullLink" readonly rows="2"></textarea><button id="copyLink" disabled>Copier le lien</button></details>':''}

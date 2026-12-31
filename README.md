@@ -1,8 +1,8 @@
-# Organizator · Flûte à cheminée de Guérande
+# Pipe-Organizator · Flûte à cheminée de Guérande
 
-[Ouvrir Organizator en ligne](https://vleroux44.github.io/organizator/) · [Télécharger la version autonome](https://github.com/vleroux44/organizator/raw/refs/heads/main/Organizator.html)
+[Ouvrir Pipe-Organizator en ligne](https://vleroux44.github.io/Pipe-Organizator/) · [Télécharger la version autonome](https://github.com/vleroux44/Pipe-Organizator/raw/refs/heads/main/index.html)
 
-En ligne, utiliser **Partager → Copier le lien** pour transmettre une configuration. Hors ligne, ouvrir **Organizator.html** par double-clic dans Chrome. Tout est intégré, y compris Three.js et le CSV initial. La 3D demande WebGL. Enregistrer chaque variante en JSON puis utiliser **Importer** pour la reprendre. Fermer sans enregistrer perd les modifications. Le PDF fourni illustre le réglage initial.
+En ligne, utiliser **Partager → Copier le lien** pour transmettre une configuration. Hors ligne, ouvrir **index.html** par double-clic dans Chrome. Tout est intégré, y compris Three.js et le CSV initial. La 3D demande WebGL. Enregistrer chaque variante en JSON puis utiliser **Importer** pour la reprendre. Fermer sans enregistrer perd les modifications. Le PDF fourni illustre le réglage initial.
 
 ## Comparer des implantations
 
@@ -28,7 +28,7 @@ Cliquer sur un tuyau du plan affiche sa fiche. La croix la masque.
 
 ## Catalogue, historique et partage
 
-- Le menu à côté d’Organizator sélectionne un catalogue, ajoute un CSV ou télécharge celui qui est affiché. Les CSV importés restent disponibles dans le stockage local du navigateur si celui-ci l’autorise. Changer de navigateur ou déplacer le HTML peut changer ce stockage. Garder les CSV originaux. Une étoile signale que le catalogue actif diffère de la version enregistrée dans le menu. Exporter le CSV modifié ou enregistrer le projet avant de changer de catalogue.
+- Le menu à côté de Pipe-Organizator sélectionne un catalogue, ajoute un CSV ou télécharge celui qui est affiché. Les CSV importés restent disponibles dans le stockage local du navigateur si celui-ci l’autorise. Changer de navigateur ou déplacer le HTML peut changer ce stockage. Garder les CSV originaux. Une étoile signale que le catalogue actif diffère de la version enregistrée dans le menu. Exporter le CSV modifié ou enregistrer le projet avant de changer de catalogue.
 - **Annuler** (⌘Z ou Ctrl+Z) et **Rétablir** (⌘⇧Z ou Ctrl+Maj+Z) gèrent jusqu’à 100 modifications pendant la session. Une répartition automatique constitue une seule action. Le zoom et les changements de vue ne modifient pas l’historique.
 - L’adresse de la page contient les réglages après le symbole #. **Partager** permet de copier le lien complet ou, pour une application locale, le code seul. Un lien file:// pointe vers le fichier de son auteur. Sur une autre machine, ouvrir la même version du HTML, choisir Partager, coller le code ou le lien dans le champ de réception et cliquer sur Appliquer. Si le HTML est hébergé à une adresse web commune, le lien s’ouvre directement.
 - Les modifications du catalogue et les données des CSV personnalisés sont incluses dans le lien. Les codes #o2 ne transmettent que les écarts aux réglages et aux lignes du catalogue de référence. Les anciens codes #org1 restent lisibles. Le catalogue initial est intégré au HTML. L’historique, les autres catalogues et la caméra ne sont pas transmis. Pour un lien trop long pour la messagerie, envoyer le projet JSON.
@@ -57,4 +57,4 @@ Le calcul commun se trouve dans layout.js, l’optimiseur dans optimize.js et le
 
 ## Publication
 
-GitHub Pages publie la racine de la branche `main`. Après une modification des sources, lancer `python3 build.py` puis inclure le fichier `Organizator.html` reconstruit dans le commit avant le push. La page `index.html` conserve les paramètres et le fragment du lien lors de la redirection. Tous les fichiers publiés sont publics.
+GitHub Pages publie la racine de la branche `main`. Après une modification des sources, lancer `python3 build.py` puis inclure le fichier `index.html` reconstruit dans le commit avant le push. Le fichier autonome `index.html` sert directement de page d’accueil. Pour récupérer une ancienne configuration, coller son lien dans **Partager**. Tous les fichiers publiés sont publics.
