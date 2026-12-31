@@ -18,12 +18,20 @@ Pour ajuster automatiquement les écarts, choisir **Réparti**. Le calcul minimi
 
 **Grands aux extrémités** place le plus haut à gauche, le suivant à droite, puis continue vers le milieu. **Grands au centre** inverse la progression. Ce tri porte sur les hauteurs à l’intérieur de chaque rang. Le tri décroissant optionnel intervient avant la constitution des rangs. En mode réuni, les côtés restent groupés. Avec deux sommiers, chaque paire est classée d’après le plus haut des deux tuyaux et les axes restent en miroir.
 
+### Quinconce et lissage
+
+Dans Implantation, activer **Rangs en quinconce**. Un décalage de 15 mm réserve 15 mm de largeur et décale alternativement les rangs de −7,5 et +7,5 mm. Avec des tuyaux de tailles différentes, le décalage reste constant. Relancer la répartition automatique si la largeur manque.
+
+Avec deux sommiers, **Lisser le rang incomplet côté ut♯** répartit la place libérée entre les intervalles du rang concerné, y compris en mode fixe. Seul ce rang perd la symétrie exacte. Un tuyau isolé est centré dans la portée du rang. Prévoir au moins deux places côté ut sur ce rang pour avoir un vis-à-vis.
+
+Cliquer sur un tuyau du plan affiche sa fiche. La croix la masque.
+
 ## Catalogue, historique et partage
 
 - Le menu à côté d’Organizator sélectionne un catalogue, ajoute un CSV ou télécharge celui qui est affiché. Les CSV importés restent disponibles dans le stockage local du navigateur si celui-ci l’autorise. Changer de navigateur ou déplacer le HTML peut changer ce stockage. Garder les CSV originaux. Une étoile signale que le catalogue actif diffère de la version enregistrée dans le menu. Exporter le CSV modifié ou enregistrer le projet avant de changer de catalogue.
 - **Annuler** (⌘Z ou Ctrl+Z) et **Rétablir** (⌘⇧Z ou Ctrl+Maj+Z) gèrent jusqu’à 100 modifications pendant la session. Une répartition automatique constitue une seule action. Le zoom et les changements de vue ne modifient pas l’historique.
 - L’adresse de la page contient les réglages après le symbole #. **Partager** permet de copier le lien complet ou, pour une application locale, le code seul. Un lien file:// pointe vers le fichier de son auteur. Sur une autre machine, ouvrir la même version du HTML, choisir Partager, coller le code ou le lien dans le champ de réception et cliquer sur Appliquer. Si le HTML est hébergé à une adresse web commune, le lien s’ouvre directement.
-- Les modifications du catalogue et les données des CSV personnalisés sont incluses dans le lien. Le catalogue initial est intégré au HTML. L’historique, les autres catalogues et la caméra ne sont pas transmis. Pour un lien trop long pour la messagerie, envoyer le projet JSON.
+- Les modifications du catalogue et les données des CSV personnalisés sont incluses dans le lien. Les codes #o2 ne transmettent que les écarts aux réglages et aux lignes du catalogue de référence. Les anciens codes #org1 restent lisibles. Le catalogue initial est intégré au HTML. L’historique, les autres catalogues et la caméra ne sont pas transmis. Pour un lien trop long pour la messagerie, envoyer le projet JSON.
 
 ## À l’atelier
 

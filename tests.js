@@ -5,7 +5,7 @@
  const data=parse(raw)
  verify(parse(csv(data)).length===73)
  for(const mode of modes)for(const order of orders)for(const space of spaces)for(const sort of [0,1])for(const zones of [[],[{band:true,x:0,w:1,y:175,h:45}]]){
- const q={...c,limit:0,mode,order,space,sort,zones,count:mode===modes[2]?[5,6,7,9,10]:[10,11,13,17,22],gaps:[9,17,10,15,12]}
+ const q={...defaults,limit:0,mode,order,space,sort,zones,count:mode===modes[2]?[5,6,7,9,10]:[10,11,13,17,22],gaps:[9,17,10,15,12]}
  const a=layout(data,q)
  q.W=a.minW;q.D=a.minD
  const b=layout(data,q)
@@ -22,7 +22,7 @@
  verify(layout(data,{...q,count:[1]}).points.length<73)
  verify(layout(data,{...q,zones:[{band:false,x:0,y:0,w:q.W,h:q.D}]}).bad.size===73)
  }
- const base={...c,mode:modes[0],order:orders[0],space:spaces[0],sort:0,priority:priorities[0],
+ const base={...defaults,mode:modes[0],order:orders[0],space:spaces[0],sort:0,priority:priorities[0],
    zones:[],W:900,D:450,mx:25,my:20,gap:12,vertical:20,limit:0,count:[10,11,13,17,22],gaps:[12,12,12,12,12]}
  const auto=optimize(data,base)
  verify(auto.count.join()==='12,12,17,32')
@@ -76,5 +76,18 @@
  verify(JSON.stringify(p)===JSON.stringify(restored))
  verify(parse(restored.data).length===8)
  verify(validated(restored.c).count.join()===auto.count.join())
+ const offset=15
+ const q={...base,mode:modes[2],W:520,count:[5,6,7,9,10],stagger:true,offset,smooth:true}
+ const smooth=layout(data,q),strict=layout(data,{...q,smooth:false})
+ verify(!smooth.errors.length&&smooth.points.length===73)
+ verify(smooth.points.filter(p=>p.r<5||!p.b).every(p=>p.x===strict.points.find(t=>t.id===p.id).x))
+ verify(smooth.points.find(p=>p.id===72).x<strict.points.find(p=>p.id===72).x)
+ const equal=data.slice(0,8).map(p=>({...p,largeur:20,profondeur:20}))
+ const zig=layout(equal,{...base,count:[4,4],stagger:true,offset})
+ verify(zig.points[4].x-zig.points[0].x===offset)
+ const shared=await decodeProject(await encodeProject({c:q,data:baseCSV,name:defaultName}))
+ verify(JSON.stringify(layout(data,validated(shared.c)).points)===JSON.stringify(smooth.points))
+ const old='#org1='+base64url(new TextEncoder().encode(JSON.stringify({c:base})))
+ verify(validated((await decodeProject(old)).c).W===900)
  return checks
 })()

@@ -36,19 +36,39 @@ function rowShape(slice,r,c){
  const depth=Math.max(0,...a.map(g=>g.depth))
  const gaps=a.slice(1).map((g,j)=>c.space===spaces[2]?(a[j].width+g.width)*c.rate/200:
    c.space===spaces[3]?(c.gaps[r]??c.gap):c.gap)
- const len=a.reduce((s,g)=>s+g.width,0)+gaps.reduce((s,v)=>s+v,0)
+ const reserve=c.stagger&&a.length?c.offset:0
+ const len=reserve+a.reduce((s,g)=>s+g.width,0)+gaps.reduce((s,v)=>s+v,0)
  const slack=c.W-2*c.mx-len
  const extra=c.space===spaces[0]&&gaps.length?Math.max(0,slack)/gaps.length:0
- let left=(c.W-len-extra*gaps.length)/2
+ let left=(c.W-len-extra*gaps.length)/2+(r%2?reserve:0)
+ const first=left
  const centers=a.map((g,j)=>{
    const x=left+g.width/2
    left+=g.width+(gaps[j]||0)+extra
    return x
  })
+ // Le rang court occupe la même largeur que son vis-à-vis.
+ const mirror=centers.slice()
+ const active=a.map((g,i)=>i).filter(i=>a[i].pair.length===2)
+ const mirrorGaps=[]
+ if(c.smooth&&active.length&&active.length<a.length){
+   const span=len-reserve+extra*gaps.length
+   const used=active.reduce((sum,j,k)=>sum+a[j].width+(k?gaps[j-1]+extra:0),0)
+   const bonus=(span-used)/Math.max(1,active.length-1)
+   let x=first
+   active.forEach((j,k)=>{
+     mirror[j]=active.length===1?first+span/2:x+a[j].width/2
+     if(k+1<active.length){
+       const gap=gaps[active[k+1]-1]+extra+bonus
+       mirrorGaps.push(gap)
+       x+=a[j].width+gap
+     }
+   })
+ }
  // Les rectangles en miroir réservent les mêmes enveloppes côté ut.
  const blocks=c.zones.filter(z=>z.h>0&&(z.band||c.avoid&&z.w>0&&a.some((g,j)=>
-   centers[j]+g.width/2>z.x+EPS&&centers[j]-g.width/2<z.x+z.w-EPS))).sort((a,b)=>a.y-b.y)
- return {a,depth,len,centers,blocks,slack,gaps:gaps.map(v=>v+extra)}
+   [centers[j],mirror[j]].some(x=>x+g.width/2>z.x+EPS&&x-g.width/2<z.x+z.w-EPS)))).sort((a,b)=>a.y-b.y)
+ return {a,depth,len,centers,mirror,blocks,slack,gaps:gaps.map(v=>v+extra).concat(mirrorGaps)}
 }
 function placeFront(front,shape){
  for(const z of shape.blocks)if(front<z.y+z.h-EPS&&front+shape.depth>z.y+EPS)front=z.y+z.h
@@ -77,7 +97,7 @@ function layout(pipes,c){
  const shift=c.zones.some(z=>z.h&&(z.band||c.avoid&&z.w))?0:(c.D-minD)/2
  shapes.forEach((shape,r)=>shape.a.forEach((g,j)=>{
    const x=shape.centers[j]
-   g.pair.forEach((p,b)=>points.push({...p,r:r+1,b,x:b?c.W-x:x,y:centers[r]+shift}))
+   g.pair.forEach((p,b)=>points.push({...p,r:r+1,b,x:b?c.W-shape.mirror[j]:x,y:centers[r]+shift}))
  }))
  if(cursor<groups.length)errors.push((pipes.length-points.length)+' tuyau(x) sans place')
  let conflicts=0

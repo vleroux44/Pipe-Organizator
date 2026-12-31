@@ -12,7 +12,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid #228b80;outline-offset
 textarea{width:100%;font:12px monospace;border-radius:6px;border:1px solid #c3ced4;padding:8px}
 @media(min-width:851px){body{display:flex;flex-direction:column;height:100dvh}main{height:auto;flex:1;min-height:0}}
 @media print{body{display:block;height:auto}}
-</style>
+#info[hidden]{display:none}#panel label:has(input[type=checkbox]){margin-top:11px}</style>
 <header><svg width="35" height="36" viewBox="0 0 35 36" stroke="#efbb79" stroke-width="4"><path d="M3 32V15M10 32V8M17 32V2M24 32V8M31 32V15"/></svg><b>Organizator</b><span class="csv">CSV</span><select aria-label="Catalogue CSV" title="Catalogue CSV" id="catalog" onchange="chooseCatalog(this.value)"></select><i></i><button id="undo" title="Annuler (⌘Z ou Ctrl+Z)" onclick="travel(-1)">↶ Annuler</button><button id="redo" aria-label="Rétablir" title="Rétablir (⌘⇧Z ou Ctrl+Maj+Z)" onclick="travel(1)">↷</button><button onclick="share()">Partager</button><button onclick="openFile()">Importer</button><button onclick="save()">Enregistrer</button><button class="main" onclick="exportsMenu()">Exporter ↓</button></header>
 <main><aside id="panel"></aside><article><nav id="nav"></nav><div id="stage"></div><div class="line" id="info"></div><footer id="status"></footer></article></main>
 <dialog id="modal"></dialog><input type="file" id="file" accept=".csv,.json" hidden style="display:none">
@@ -159,19 +159,39 @@ function rowShape(slice,r,c){
  const depth=Math.max(0,...a.map(g=>g.depth))
  const gaps=a.slice(1).map((g,j)=>c.space===spaces[2]?(a[j].width+g.width)*c.rate/200:
    c.space===spaces[3]?(c.gaps[r]??c.gap):c.gap)
- const len=a.reduce((s,g)=>s+g.width,0)+gaps.reduce((s,v)=>s+v,0)
+ const reserve=c.stagger&&a.length?c.offset:0
+ const len=reserve+a.reduce((s,g)=>s+g.width,0)+gaps.reduce((s,v)=>s+v,0)
  const slack=c.W-2*c.mx-len
  const extra=c.space===spaces[0]&&gaps.length?Math.max(0,slack)/gaps.length:0
- let left=(c.W-len-extra*gaps.length)/2
+ let left=(c.W-len-extra*gaps.length)/2+(r%2?reserve:0)
+ const first=left
  const centers=a.map((g,j)=>{
    const x=left+g.width/2
    left+=g.width+(gaps[j]||0)+extra
    return x
  })
+ // Le rang court occupe la même largeur que son vis-à-vis.
+ const mirror=centers.slice()
+ const active=a.map((g,i)=>i).filter(i=>a[i].pair.length===2)
+ const mirrorGaps=[]
+ if(c.smooth&&active.length&&active.length<a.length){
+   const span=len-reserve+extra*gaps.length
+   const used=active.reduce((sum,j,k)=>sum+a[j].width+(k?gaps[j-1]+extra:0),0)
+   const bonus=(span-used)/Math.max(1,active.length-1)
+   let x=first
+   active.forEach((j,k)=>{
+     mirror[j]=active.length===1?first+span/2:x+a[j].width/2
+     if(k+1<active.length){
+       const gap=gaps[active[k+1]-1]+extra+bonus
+       mirrorGaps.push(gap)
+       x+=a[j].width+gap
+     }
+   })
+ }
  // Les rectangles en miroir réservent les mêmes enveloppes côté ut.
  const blocks=c.zones.filter(z=>z.h>0&&(z.band||c.avoid&&z.w>0&&a.some((g,j)=>
-   centers[j]+g.width/2>z.x+EPS&&centers[j]-g.width/2<z.x+z.w-EPS))).sort((a,b)=>a.y-b.y)
- return {a,depth,len,centers,blocks,slack,gaps:gaps.map(v=>v+extra)}
+   [centers[j],mirror[j]].some(x=>x+g.width/2>z.x+EPS&&x-g.width/2<z.x+z.w-EPS)))).sort((a,b)=>a.y-b.y)
+ return {a,depth,len,centers,mirror,blocks,slack,gaps:gaps.map(v=>v+extra).concat(mirrorGaps)}
 }
 function placeFront(front,shape){
  for(const z of shape.blocks)if(front<z.y+z.h-EPS&&front+shape.depth>z.y+EPS)front=z.y+z.h
@@ -200,7 +220,7 @@ function layout(pipes,c){
  const shift=c.zones.some(z=>z.h&&(z.band||c.avoid&&z.w))?0:(c.D-minD)/2
  shapes.forEach((shape,r)=>shape.a.forEach((g,j)=>{
    const x=shape.centers[j]
-   g.pair.forEach((p,b)=>points.push({...p,r:r+1,b,x:b?c.W-x:x,y:centers[r]+shift}))
+   g.pair.forEach((p,b)=>points.push({...p,r:r+1,b,x:b?c.W-shape.mirror[j]:x,y:centers[r]+shift}))
  }))
  if(cursor<groups.length)errors.push((pipes.length-points.length)+' tuyau(x) sans place')
  let conflicts=0
@@ -230,7 +250,7 @@ function retain(list,state){
 }
 function optimize(pipes,config){
  const c={...config,avoid:config.avoid||config.zones.some(z=>!z.band)}
- const groups=groupsFor(pipes,c),N=groups.length,usable=c.W-2*c.mx
+ const groups=groupsFor(pipes,c),N=groups.length,usable=c.W-2*c.mx-(c.stagger?c.offset:0)
  const fixed=c.priority!==priorities[0],target=c.priority===priorities[2]
  const limit=c.limit||N
  const sums=[0]
@@ -256,7 +276,7 @@ function optimize(pipes,config){
          const n=end-start
          if(sums[end]-sums[start]>usable+EPS)break
          if(sums[start]>usable*r+EPS)continue
-         const key=[start,end,c.space===spaces[3]?c.gaps[r]??c.gap:0,c.order===orders[2]?r%2:0].join('/')
+         const key=[start,end,c.space===spaces[3]?c.gaps[r]??c.gap:0,c.stagger||c.order===orders[2]?r%2:0].join('/')
          let shape=cache.get(key)
          if(!shape){
            const {slack,depth,blocks}=rowShape(groups.slice(start,end),r,c)
@@ -306,7 +326,9 @@ function parse(txt){
   return p
  })
 }
-let otherConfig=null,pipes=parse(raw),c={sort:0,zones:[],W:900,D:450,mx:25,my:20,vertical:20,gap:12,rate:25,mode:modes[0],order:orders[0],space:spaces[0],priority:priorities[0],limit:0,avoid:false,count:[10,11,13,17,22],gaps:[12,12,12,12,12]},model,sel=1,view=0,zoom=1,pan=[0,0],drawBodies=true,notes=true,cleanup=()=>{}
+let otherConfig=null,pipes=parse(raw),c={stagger:false,offset:15,smooth:false,sort:0,zones:[],W:900,D:450,mx:25,my:20,vertical:20,gap:12,rate:25,mode:modes[0],order:orders[0],space:spaces[0],priority:priorities[0],limit:0,avoid:false,count:[10,11,13,17,22],gaps:[12,12,12,12,12]},model,sel=1,view=0,zoom=1,pan=[0,0],drawBodies=true,notes=true,cleanup=()=>{}
+const defaults=structuredClone(c)
+let showInfo=false
 function slots(){return Math.ceil(pipes.length/(c.mode===modes[2]?2:1))}
 function resetRows(n){
  const total=slots()
@@ -324,6 +346,9 @@ function controls(open=false){
  <div class="grid">${field('W','Largeur',1)}${field('D','Profondeur',1)}${field('mx','Marges latérales')}${field('my','Avant et arrière')}</div>
  <small id="min"></small><button onclick="fit()">Ajuster au minimum</button></section>
  <section><h3><em>02</em>Implantation</h3>${select('order','Sens des rangs',orders)}
+ <label><input type="checkbox" ${c.stagger?'checked':''} onchange="c.stagger=this.checked;refresh()"> Rangs en quinconce</label>
+ ${c.stagger?field('offset','Décalage entre rangs voisins (mm)')+'<small>Les rangs alternent à gauche et à droite de la moitié du décalage.</small>':''}
+ ${c.mode===modes[2]&&pipes.length%2?`<label><input type="checkbox" ${c.smooth?'checked':''} onchange="c.smooth=this.checked;render()"> Lisser le rang incomplet côté ut♯</label>`:''}
  <label><input type="checkbox" ${c.sort?'checked':''} onchange="c.sort=+this.checked;render()"> Trier par hauteur décroissante</label>
  <div class="grid"><label>Rangs<input id="ranks" type="number" min="1" max="${slots()}" value="${c.count.length}" onchange="resizeRows(this)"></label><label>Max. par rang<input id="limit" type="number" min="1" max="${MAX_PIPES}" value="${c.limit||''}" placeholder="Libre" onchange="resizeRows(this)"></label></div>
  <details ${open||c.space===spaces[3]?'open':''}><summary>Régler chaque rang</summary><small>Depuis l’arrière · capacité / écart en mm</small><div id="rows"></div></details></section>
@@ -334,7 +359,7 @@ function controls(open=false){
  <small>Les bandes repoussent les rangs vers l’arrière. Zones en miroir sur Ut#.</small>
  ${c.zones.some(z=>!z.band)?`<label><input type="checkbox" ${c.avoid?'checked':''} onchange="c.avoid=this.checked;render()"> Éviter les rectangles en décalant les rangs</label>`:''}
  ${c.zones.map((z,i)=>`<hr><b>${z.band?'Bande':'Rectangle'} ${i+1}</b> <button onclick="c.zones.splice(${i},1);refresh()">Retirer</button><div class="grid">${(z.band?['y','h']:['x','y','w','h']).map(k=>`<label>${({x:'X gauche',y:'Y avant',w:'Largeur',h:'Profondeur'})[k]}<input type="number" step="any" min="0" max="1000000" value="${z[k]}" onchange="updateNumber(this,c.zones[${i}],'${k}')"></label>`).join('')}</div>`).join('')}</section>
- <p>Origine au coin avant gauche de chaque sommier. X vers la droite, Y vers l’arrière.</p><button onclick="help()">Sources et hypothèses</button>`
+ `
  rowInputs()
 }
 function rowInputs(){
@@ -398,7 +423,8 @@ function render(){
  const missing=pipes.filter(p=>!p.percage).length
  $('status').innerHTML=`<strong class="${model.errors.length?'fail':''}">${model.points.length} / ${pipes.length} placés · ${model.errors.join(' · ')||'Marges respectées'}</strong><i></i><span class="warn">Étude · sections estimées${missing?' · '+missing+' Ø à saisir':''}</span>`
  const p=model.points.find(p=>p.id===sel)||model.points[0]
- $('info').innerHTML=`<b>${p.note.replace('#','♯')}</b> ${p.matiere} · R${p.r} ${model.per===2?p.cote:''}<span>X &nbsp;${fmt(p.x)}</span><span>Y &nbsp;${fmt(p.y)}</span><span>Ø trou &nbsp;${p.percage||'—'}</span><span>Corps &nbsp;${p.largeur} × ${p.profondeur}</span><i></i><button onclick="edit(${p.id})">Modifier</button>`
+ $('info').hidden=!showInfo
+ $('info').innerHTML=`<b>${p.note.replace('#','♯')}</b> ${p.matiere} · R${p.r} ${model.per===2?p.cote:''}<span>X &nbsp;${fmt(p.x)}</span><span>Y &nbsp;${fmt(p.y)}</span><span>Ø trou &nbsp;${p.percage||'—'}</span><span>Corps &nbsp;${p.largeur} × ${p.profondeur}</span><i></i><button onclick="edit(${p.id})">Modifier</button><button aria-label="Masquer la fiche" onclick="showInfo=false;render()">×</button>`
  $('stage').innerHTML=''
  if(view===0)plan()
  else if(view===1){try{scene3d()}catch(e){$('stage').textContent='WebGL 2 requis pour la 3D. '+e.message;console.error(e)}}
@@ -420,8 +446,8 @@ function plan(){
  }
  for(const p of model.points.filter(p=>p.b===b)){
  const x=p.x,y=D-p.y,w=Math.max(p.largeur,p.bouchon),d=Math.max(p.profondeur,p.bouchon),wood=p.matiere==='Bois'
- const col=model.bad.has(p.id)?'#d02f28':p.id===sel?'#096e68':wood?'#ae6a31':'#527790'
- svg+=`<g data-id="${p.id}" stroke="${col}" stroke-width="${u}" fill="${col}" fill-opacity="${p.id===sel?.46:.18}"><title>${p.note} · X ${fmt(x)} · Y ${fmt(p.y)} mm</title>
+ const col=model.bad.has(p.id)?'#d02f28':showInfo&&p.id===sel?'#096e68':wood?'#ae6a31':'#527790'
+ svg+=`<g data-id="${p.id}" stroke="${col}" stroke-width="${u}" fill="${col}" fill-opacity="${showInfo&&p.id===sel?.46:.18}"><title>${p.note} · X ${fmt(x)} · Y ${fmt(p.y)} mm</title>
  ${drawBodies?`<rect x="${x+p.dx-w/2}" y="${y-p.dy-d/2}" width="${w}" height="${d}" rx="${wood?1:w/2}"/>`:''}
  <circle cx="${x}" cy="${y}" r="${p.percage/2}" fill="#fff" fill-opacity="1"/><path d="M${x-4*u} ${y}h${8*u}M${x} ${y-4*u}v${8*u}" stroke-width="${1.4*u}"/>
  <circle cx="${x}" cy="${y}" r="${7*u}" opacity="0"/>
@@ -436,7 +462,7 @@ function plan(){
  let start
  el.onpointerdown=e=>{start=[e.clientX,e.clientY,...pan,e.target.closest('[data-id]')];el.setPointerCapture(e.pointerId)}
  el.onpointermove=e=>{if(!start)return;let s=el.getScreenCTM().a;pan=[start[2]-(e.clientX-start[0])/s,start[3]-(e.clientY-start[1])/s];box()}
- el.onpointerup=e=>{if(start&&start[4]&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<4){sel=+start[4].dataset.id;render()}start=null}
+ el.onpointerup=e=>{if(start&&start[4]&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<4){showInfo=true;sel=+start[4].dataset.id;render()}start=null}
  el.onpointercancel=()=>start=null
  el.onwheel=e=>{e.preventDefault();scaleBy(e.deltaY>0?.9:1.1)}
 }
@@ -464,7 +490,6 @@ function download(name,data,type='text/plain'){
  const link=document.createElement('a')
  link.href=URL.createObjectURL(new Blob([data],{type}));link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
 }
-function help(){modal(`<h2>Flûte à cheminée</h2><p>Le relevé de Guérande est interprété en cm pour le bois et les longueurs, en mm pour les diamètres métalliques. La première ligne Ré♯2 est lue Ré2. Le saut de longueur Mi3 → Fa3 est conservé.</p><p>Largeurs du bois et dimensions après Si3 estimées sur photos et par interpolation. Pour le métal, L est interprétée comme hauteur totale, pieds et cheminées sont indicatifs. Vérifier les saillies, les décalages et l’enfoncement réel.</p><p>OP et OT décrivent le relevé. Renseigner le Ø de perçage après essai du pied sur une chute. Cliquer sur une ligne du tableau pour la modifier. Enregistrer en JSON avant de fermer.</p>`)}
 function exportsMenu(){
  modal(`<h2>Exporter l’étude</h2><button onclick="download('tuyaux.csv','\\ufeff'+csv(pipes))">Catalogue CSV</button><button onclick="printPlan()">Plan et cotes · PDF via impression</button><p>${model.errors.length?'Corriger les conflits avant l’export des axes.':'Origine avant gauche · cotes en mm. Les croix indiquent les axes. Seuls les Ø saisis sont tracés. Vérifier les mesures et la barre de 100 mm à l’impression à 100 %.'}</p>${model.errors.length?'':`<button onclick="coords()">Coordonnées CSV</button>${Array.from({length:model.per},(_,b)=>`<button onclick="templateSVG(${b})">Gabarit SVG 1:1 · ${model.per===1?'Unique':b?'Ut#':'Ut'}</button>`).join('')}`}`)
 }
@@ -531,7 +556,8 @@ function validated(q){
    !Array.isArray(q.gaps)||q.gaps.length!==q.count.length||!q.gaps.every(n=>valid(n))||
    !Array.isArray(q.zones)||q.zones.length>1000||!q.zones.every(z=>typeof z.band==='boolean'&&['x','y','w','h'].every(k=>valid(z[k])))||
    (q.limit!==undefined&&q.limit!==0&&!positive(q.limit)))throw Error('Réglages incompatibles.')
- return {sort:+!!q.sort,zones:q.zones.map(({band,x,y,w,h})=>({band,x,y,w,h})),W:q.W,D:q.D,
+ if(!valid(q.offset??15))throw Error("Décalage invalide")
+ return {stagger:!!q.stagger,offset:q.offset??15,smooth:!!q.smooth,sort:+!!q.sort,zones:q.zones.map(({band,x,y,w,h})=>({band,x,y,w,h})),W:q.W,D:q.D,
    mx:q.mx,my:q.my,vertical:q.vertical,gap:q.gap,rate:q.rate,mode:q.mode,order:q.order,space:q.space,
    priority:priorities.includes(q.priority)?q.priority:priorities[0],limit:q.limit||0,avoid:!!q.avoid,count:q.count,gaps:q.gaps}
 }
@@ -626,24 +652,48 @@ async function transform(bytes,stream){
  }
  return new Uint8Array(await new Blob(chunks).arrayBuffer())
 }
+// Ordre stable des champs du format o2. Les valeurs omises reprennent
+// les réglages initiaux de cette version.
+const shareFields='W D mx my vertical gap rate count gaps mode order space priority sort limit avoid zones stagger offset smooth'.split(' ')
+const choices={mode:modes,order:orders,space:spaces,priority:priorities}
 async function encodeProject(p){
- const payload={...p}
- if(p.data===baseCSV)delete payload.data
- if(p.name===defaultName)delete payload.name
+ const delta=[]
+ shareFields.forEach((key,i)=>{
+   const value=p.c[key]
+   if(JSON.stringify(value)!==JSON.stringify(defaults[key]))delta.push(i,choices[key]?choices[key].indexOf(value):value)
+ })
+ const payload=[delta]
+ if(p.name!==defaultName||p.data!==baseCSV)payload.push(p.name)
+ if(p.data!==baseCSV){
+   const lines=baseCSV.split('\n')
+   const rows=p.data.split('\n').map((line,i)=>line===lines[i]?null:line)
+   payload.push(rows)
+ }
  const bytes=new TextEncoder().encode(JSON.stringify(payload))
  if(bytes.length>1000000)throw Error('Configuration trop volumineuse.')
- if(typeof CompressionStream!=='undefined'){
+ if(bytes.length>80&&typeof CompressionStream!=='undefined'){
    const packed=await transform(bytes,new CompressionStream('gzip'))
-   return '#org1z='+base64url(packed)
+   if(packed.length<bytes.length)return '#o2z='+base64url(packed)
  }
- return '#org1='+base64url(bytes)
+ return '#o2='+base64url(bytes)
 }
 async function decodeProject(link){
- const found=link.trim().match(/#org1(z?)=([A-Za-z0-9_-]+)$/)
- if(!found||found[2].length>1500000)throw Error('Lien Organizator invalide ou incomplet.')
- let bytes=bytes64(found[2])
- if(found[1])bytes=await transform(bytes,new DecompressionStream('gzip'))
- return JSON.parse(new TextDecoder().decode(bytes))
+ const found=link.trim().match(/#(org1|o2)(z?)=([A-Za-z0-9_-]+)$/)
+ if(!found||found[3].length>1500000)throw Error('Lien Organizator invalide ou incomplet.')
+ let bytes=bytes64(found[3])
+ if(found[2])bytes=await transform(bytes,new DecompressionStream('gzip'))
+ const payload=JSON.parse(new TextDecoder().decode(bytes))
+ if(found[1]==='org1')return payload
+ const [delta,name=defaultName,rows]=payload
+ if(!Array.isArray(delta)||delta.length%2)throw Error('Code invalide')
+ const q=structuredClone(defaults)
+ for(let i=0;i<delta.length;i+=2){
+   const key=shareFields[delta[i]],v=delta[i+1]
+   if(!Number.isInteger(delta[i])||!key)throw Error('Paramètre inconnu')
+   q[key]=choices[key]?choices[key][v]:v
+ }
+ const lines=baseCSV.split('\n')
+ return {c:q,data:rows?rows.map((line,i)=>line??lines[i]).join('\n'):baseCSV,name}
 }
 let urlTimer
 async function address(){
@@ -672,7 +722,7 @@ async function share(){
  <textarea id="outgoing" aria-label="Configuration à partager" rows="3" readonly></textarea>
  <button class="main" id="copy" disabled>Copier ${local?'le code':'le lien'}</button>
  ${local?'<details><summary>Lien complet pour cet ordinateur</summary><p>Ce lien contient le chemin local du fichier.</p><textarea id="fullLink" readonly rows="2"></textarea><button id="copyLink" disabled>Copier le lien</button></details>':''}
- <label>Ouvrir une configuration reçue<textarea id="incoming" rows="2" placeholder="Coller un lien ou un code #org1…"></textarea></label>
+ <label>Ouvrir une configuration reçue<textarea id="incoming" rows="2" placeholder="Coller un lien ou un code #o2…"></textarea></label>
  <button id="receive">Appliquer</button><small id="linkError" class="fail"></small>`)
  $('receive').onclick=async()=>{
    try{applyProject(await decodeProject($('incoming').value));$('modal').close()}

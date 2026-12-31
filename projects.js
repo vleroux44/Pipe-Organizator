@@ -47,7 +47,8 @@ function validated(q){
    !Array.isArray(q.gaps)||q.gaps.length!==q.count.length||!q.gaps.every(n=>valid(n))||
    !Array.isArray(q.zones)||q.zones.length>1000||!q.zones.every(z=>typeof z.band==='boolean'&&['x','y','w','h'].every(k=>valid(z[k])))||
    (q.limit!==undefined&&q.limit!==0&&!positive(q.limit)))throw Error('Réglages incompatibles.')
- return {sort:+!!q.sort,zones:q.zones.map(({band,x,y,w,h})=>({band,x,y,w,h})),W:q.W,D:q.D,
+ if(!valid(q.offset??15))throw Error("Décalage invalide")
+ return {stagger:!!q.stagger,offset:q.offset??15,smooth:!!q.smooth,sort:+!!q.sort,zones:q.zones.map(({band,x,y,w,h})=>({band,x,y,w,h})),W:q.W,D:q.D,
    mx:q.mx,my:q.my,vertical:q.vertical,gap:q.gap,rate:q.rate,mode:q.mode,order:q.order,space:q.space,
    priority:priorities.includes(q.priority)?q.priority:priorities[0],limit:q.limit||0,avoid:!!q.avoid,count:q.count,gaps:q.gaps}
 }
@@ -142,24 +143,48 @@ async function transform(bytes,stream){
  }
  return new Uint8Array(await new Blob(chunks).arrayBuffer())
 }
+// Ordre stable des champs du format o2. Les valeurs omises reprennent
+// les réglages initiaux de cette version.
+const shareFields='W D mx my vertical gap rate count gaps mode order space priority sort limit avoid zones stagger offset smooth'.split(' ')
+const choices={mode:modes,order:orders,space:spaces,priority:priorities}
 async function encodeProject(p){
- const payload={...p}
- if(p.data===baseCSV)delete payload.data
- if(p.name===defaultName)delete payload.name
+ const delta=[]
+ shareFields.forEach((key,i)=>{
+   const value=p.c[key]
+   if(JSON.stringify(value)!==JSON.stringify(defaults[key]))delta.push(i,choices[key]?choices[key].indexOf(value):value)
+ })
+ const payload=[delta]
+ if(p.name!==defaultName||p.data!==baseCSV)payload.push(p.name)
+ if(p.data!==baseCSV){
+   const lines=baseCSV.split('\n')
+   const rows=p.data.split('\n').map((line,i)=>line===lines[i]?null:line)
+   payload.push(rows)
+ }
  const bytes=new TextEncoder().encode(JSON.stringify(payload))
  if(bytes.length>1000000)throw Error('Configuration trop volumineuse.')
- if(typeof CompressionStream!=='undefined'){
+ if(bytes.length>80&&typeof CompressionStream!=='undefined'){
    const packed=await transform(bytes,new CompressionStream('gzip'))
-   return '#org1z='+base64url(packed)
+   if(packed.length<bytes.length)return '#o2z='+base64url(packed)
  }
- return '#org1='+base64url(bytes)
+ return '#o2='+base64url(bytes)
 }
 async function decodeProject(link){
- const found=link.trim().match(/#org1(z?)=([A-Za-z0-9_-]+)$/)
- if(!found||found[2].length>1500000)throw Error('Lien Organizator invalide ou incomplet.')
- let bytes=bytes64(found[2])
- if(found[1])bytes=await transform(bytes,new DecompressionStream('gzip'))
- return JSON.parse(new TextDecoder().decode(bytes))
+ const found=link.trim().match(/#(org1|o2)(z?)=([A-Za-z0-9_-]+)$/)
+ if(!found||found[3].length>1500000)throw Error('Lien Organizator invalide ou incomplet.')
+ let bytes=bytes64(found[3])
+ if(found[2])bytes=await transform(bytes,new DecompressionStream('gzip'))
+ const payload=JSON.parse(new TextDecoder().decode(bytes))
+ if(found[1]==='org1')return payload
+ const [delta,name=defaultName,rows]=payload
+ if(!Array.isArray(delta)||delta.length%2)throw Error('Code invalide')
+ const q=structuredClone(defaults)
+ for(let i=0;i<delta.length;i+=2){
+   const key=shareFields[delta[i]],v=delta[i+1]
+   if(!Number.isInteger(delta[i])||!key)throw Error('Paramètre inconnu')
+   q[key]=choices[key]?choices[key][v]:v
+ }
+ const lines=baseCSV.split('\n')
+ return {c:q,data:rows?rows.map((line,i)=>line??lines[i]).join('\n'):baseCSV,name}
 }
 let urlTimer
 async function address(){
@@ -188,7 +213,7 @@ async function share(){
  <textarea id="outgoing" aria-label="Configuration à partager" rows="3" readonly></textarea>
  <button class="main" id="copy" disabled>Copier ${local?'le code':'le lien'}</button>
  ${local?'<details><summary>Lien complet pour cet ordinateur</summary><p>Ce lien contient le chemin local du fichier.</p><textarea id="fullLink" readonly rows="2"></textarea><button id="copyLink" disabled>Copier le lien</button></details>':''}
- <label>Ouvrir une configuration reçue<textarea id="incoming" rows="2" placeholder="Coller un lien ou un code #org1…"></textarea></label>
+ <label>Ouvrir une configuration reçue<textarea id="incoming" rows="2" placeholder="Coller un lien ou un code #o2…"></textarea></label>
  <button id="receive">Appliquer</button><small id="linkError" class="fail"></small>`)
  $('receive').onclick=async()=>{
    try{applyProject(await decodeProject($('incoming').value));$('modal').close()}

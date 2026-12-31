@@ -12,7 +12,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid #228b80;outline-offset
 textarea{width:100%;font:12px monospace;border-radius:6px;border:1px solid #c3ced4;padding:8px}
 @media(min-width:851px){body{display:flex;flex-direction:column;height:100dvh}main{height:auto;flex:1;min-height:0}}
 @media print{body{display:block;height:auto}}
-</style>
+#info[hidden]{display:none}#panel label:has(input[type=checkbox]){margin-top:11px}</style>
 <header><svg width="35" height="36" viewBox="0 0 35 36" stroke="#efbb79" stroke-width="4"><path d="M3 32V15M10 32V8M17 32V2M24 32V8M31 32V15"/></svg><b>Organizator</b><span class="csv">CSV</span><select aria-label="Catalogue CSV" title="Catalogue CSV" id="catalog" onchange="chooseCatalog(this.value)"></select><i></i><button id="undo" title="Annuler (⌘Z ou Ctrl+Z)" onclick="travel(-1)">↶ Annuler</button><button id="redo" aria-label="Rétablir" title="Rétablir (⌘⇧Z ou Ctrl+Maj+Z)" onclick="travel(1)">↷</button><button onclick="share()">Partager</button><button onclick="openFile()">Importer</button><button onclick="save()">Enregistrer</button><button class="main" onclick="exportsMenu()">Exporter ↓</button></header>
 <main><aside id="panel"></aside><article><nav id="nav"></nav><div id="stage"></div><div class="line" id="info"></div><footer id="status"></footer></article></main>
 <dialog id="modal"></dialog><input type="file" id="file" accept=".csv,.json" hidden style="display:none">

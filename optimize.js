@@ -9,7 +9,7 @@ function retain(list,state){
 }
 function optimize(pipes,config){
  const c={...config,avoid:config.avoid||config.zones.some(z=>!z.band)}
- const groups=groupsFor(pipes,c),N=groups.length,usable=c.W-2*c.mx
+ const groups=groupsFor(pipes,c),N=groups.length,usable=c.W-2*c.mx-(c.stagger?c.offset:0)
  const fixed=c.priority!==priorities[0],target=c.priority===priorities[2]
  const limit=c.limit||N
  const sums=[0]
@@ -35,7 +35,7 @@ function optimize(pipes,config){
          const n=end-start
          if(sums[end]-sums[start]>usable+EPS)break
          if(sums[start]>usable*r+EPS)continue
-         const key=[start,end,c.space===spaces[3]?c.gaps[r]??c.gap:0,c.order===orders[2]?r%2:0].join('/')
+         const key=[start,end,c.space===spaces[3]?c.gaps[r]??c.gap:0,c.stagger||c.order===orders[2]?r%2:0].join('/')
          let shape=cache.get(key)
          if(!shape){
            const {slack,depth,blocks}=rowShape(groups.slice(start,end),r,c)
