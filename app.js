@@ -38,14 +38,14 @@ function goHome(){
  window.scrollTo(0,0)
  scheduleURL()
 }
-function controls(open=false){
+function controls(open=$('rowDetails')?.open){
  const expanded=$('panel').querySelector('.accordion[open]')?.id
  const group=(id,title)=>`<details class="accordion" name="settings" id="${id}" ${expanded===id?'open':''}><summary><em>${id}</em>${title}</summary>`
  const field=(k,title,min=0,max=1000000)=>`<label>${title}<input id="field-${k}" type="number" step="any" min="${min}" max="${max}" value="${c[k]}" onchange="change(this,'${k}')"></label>`
  const select=(k,title,list)=>`<label>${title}<select id="field-${k}" onchange="change(this,'${k}')">${list.map(s=>'<option '+(s===c[k]?'selected':'')+'>'+s+'</option>').join('')}</select></label>`
  $('panel').innerHTML=`<section class="auto"><h3>Répartition automatique</h3>${select('priority','Priorité',priorities)}
  <small>${['Le nombre de rangs peut varier. Le calcul cherche à répartir le jeu disponible le plus régulièrement possible.','Le calcul conserve le nombre de rangs et optimise leurs effectifs.','Le calcul conserve les rangs et vise les effectifs indiqués dans « Régler chaque rang ».'][priorities.indexOf(c.priority)]}</small>
- <button id="optimize" class="main" onclick="autoLayout()">Répartir automatiquement</button><small id="feedback" role="status"></small></section>
+ <button id="optimize" class="main" onclick="autoLayout()">Répartir automatiquement</button><small id="feedback" role="status"></small><div id="reviewControls"></div></section>
  ${group('01','Sommier · mm')}${select('mode','Répartition',modes)}
  <div class="grid">${field('W','Largeur',1)}${field('D','Profondeur',1)}${field('mx','Marges latérales')}${field('my','Avant et arrière')}</div>
  <small id="min"></small><button onclick="fit()">Ajuster au minimum</button></details>
@@ -56,11 +56,13 @@ function controls(open=false){
  ${c.stagger?'<small>À un tuyau près, chaque axe du rang court tombe au milieu de deux axes du rang long. Cette règle prime sur l’alignement des extrémités.</small>'+field('offset','Décalage des rangs hors quinconce exact (mm)'):''}
  ${!c.alignEnds&&c.mode===modes[2]&&pipes.length%2?`<label><input type="checkbox" ${c.smooth?'checked':''} onchange="c.smooth=this.checked;render()"> Lisser le rang incomplet côté ut♯</label>`:''}
  <label><input type="checkbox" ${c.sort?'checked':''} onchange="c.sort=+this.checked;render()"> Trier par hauteur décroissante</label>
+ <details class="subgroup" name="rowSettings" id="rowDetails" ${open?'open':''}><summary>Régler chaque rang</summary>
  <div class="grid"><label>Rangs<input id="ranks" type="number" min="1" max="${slots()}" value="${c.count.length}" onchange="resizeRows(this)"></label><label>Max. par rang<input id="limit" type="number" min="1" max="${MAX_PIPES}" value="${c.limit||''}" placeholder="Libre" onchange="resizeRows(this)"></label></div>
- <details id="rowDetails" ${open||c.space===spaces[3]?'open':''}><summary>Régler chaque rang</summary><small>Depuis l’arrière · capacité / écart en mm</small><div id="rows"></div></details></details>
- ${placementControls()}
+ <small>Depuis l’arrière · capacité / écart en mm</small><div id="rows"></div></details>
+ <details class="subgroup" name="rowSettings" id="placementDetails" ${$('placementDetails')?.open?'open':''}><summary>Placement des rangs</summary>
+ ${placementControls()}</details></details>
  ${group('03','Espacement libre')}${select('space','Entre les tuyaux',spaces)}
- ${c.space===spaces[2]?field('rate','% de la largeur moyenne'):c.space===spaces[3]?'':field('gap',c.space===spaces[0]?'Minimum horizontal (mm)':'Écart horizontal (mm)')}
+ ${c.space===spaces[2]?field('rate','% de la largeur moyenne'):c.space===spaces[3]?`<button onclick="$('02').open=true;$('rowDetails').open=true;$('rowDetails').scrollIntoView({block:'center'})">Régler chaque rang</button>`:field('gap',c.space===spaces[0]?'Minimum horizontal (mm)':'Écart horizontal (mm)')}
  ${field('vertical','Entre les rangs (mm)')}<small>Les écarts sont mesurés entre les enveloppes. Les marges protègent le corps et le trou.</small></details>
  ${group('04','Zones interdites')}<button onclick="zone(true)">+ Bande</button> <button onclick="zone(false)">+ Rectangle</button>
  <small>Les bandes repoussent les rangs vers l’arrière. Zones en miroir sur Ut#.</small>
@@ -121,7 +123,7 @@ function autoLayout(){
  $('feedback').textContent=c.count.length+(c.count.length===1?' rang':' rangs')+(model.per===2?' côté ut':'')+' · '+c.count.join(' / ')+(model.gaps.length?' · Écarts de '+fmt(Math.min(...model.gaps))+' à '+fmt(Math.max(...model.gaps))+' mm':'')
 }
 function fit(){c.W=Math.max(1,model.minW);c.D=Math.max(1,layout(pipes,c).minD);refresh()}
-function refresh(open=false){controls(open);zoom=1;pan=[0,0];render()}
+function refresh(open){controls(open);zoom=1;pan=[0,0];render()}
 matchMedia('(max-width:850px)').addEventListener('change',()=>mobilePanel(false))
 function mobilePanel(settings){
  document.querySelector('main').classList.toggle('settings',settings)

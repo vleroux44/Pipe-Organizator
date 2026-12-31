@@ -75,6 +75,11 @@ textarea{width:100%;font:12px monospace;border-radius:6px;border:1px solid #c3ce
 .accordion>summary::after{content:"";margin-left:auto;margin-right:5px;width:7px;height:7px;border:solid #087468;border-width:0 2px 2px 0;transform:rotate(45deg)}
 .accordion[open]>summary::after{transform:rotate(225deg)}
 .accordion>summary:hover,.accordion[open]>summary{color:#087468}
+.subgroup{margin-top:12px;border:1px solid #d5e5e3;border-radius:8px;padding:0 10px}
+.subgroup[open]{padding-bottom:12px}
+.subgroup>summary{padding:13px 0;margin:0;font-weight:600;color:#096e68}
+.subgroup button,#reviewControls button{margin-top:8px}
+#reviewControls button{color:#99521a;width:100%}
 </style>
 <header><svg width="35" height="36" viewBox="0 0 35 36" stroke="#efbb79" stroke-width="4"><path d="M3 32V15M10 32V8M17 32V2M24 32V8M31 32V15"/></svg><a class="home" href="./" onclick="event.preventDefault();goHome()" title="Revenir au plan initial"><b>Pipe-Organizator</b></a><span class="csv">CSV</span><select aria-label="Catalogue CSV" title="Catalogue CSV" id="catalog" onchange="chooseCatalog(this.value)"></select><i></i><button id="undo" title="Annuler (⌘Z ou Ctrl+Z)" onclick="travel(-1)">↶ Annuler</button><button id="redo" aria-label="Rétablir" title="Rétablir (⌘⇧Z ou Ctrl+Maj+Z)" onclick="travel(1)">↷</button><button onclick="share()">Partager</button><button onclick="openFile()">Importer</button><button onclick="save()">Enregistrer</button><button class="main" onclick="exportsMenu()">Exporter ↓</button></header>
 <div class="mobileOnly"><button class="active" onclick="mobilePanel(false)">Visualisation</button><button onclick="mobilePanel(true)">Réglages</button></div>
@@ -545,14 +550,13 @@ function placeCustom(points,c,per,errors,issue){
 
 let moving=false
 function placementControls(){
- return `<section><h3>Placement des rangs</h3>
+ return `
  <button onclick="rowEditor()">Position X/Y des rangs</button>
  ${c.positions.length?`<small>${c.positions.map(([r,b,x,y])=>'R'+r+(c.mode===modes[2]?(b?' ut♯':' ut'):'')+' · ΔX '+fmt(x)+' · Y '+(y===null?'auto':fmt(y))).join('<br>')}</small><button onclick="c.positions=[];refresh()">Libérer tous les rangs</button>`:''}
- <div id="reviewControls"></div>
  <button onclick="linkEditor()">Relier deux rangs</button>
  ${c.links.map(([r,ref,mid,x])=>`<div class="rule"><button onclick="linkEditor(${r})">R${r} · ${mid?'Quinconce':'Axes'} sur R${ref} ${x?fmt(x)+' mm':''}</button><button aria-label="Retirer la règle" onclick="c.links=c.links.filter(a=>a[0]!==${r});refresh()">×</button></div>`).join('')}
  <small>Les positions manuelles priment sur les règles. Les écarts automatiques peuvent changer.</small>
- ${c.moves.length?`<button onclick="c.moves=[];refresh()">Libérer les positions (${c.moves.length})</button>`:''}</section>`
+ ${c.moves.length?`<button onclick="c.moves=[];refresh()">Libérer les positions (${c.moves.length})</button>`:''}`
 }
 function linkEditor(r=1){
  if(c.count.length<2){modal('<p>Prévoir au moins deux rangs.</p>');return}
@@ -857,14 +861,14 @@ function goHome(){
  window.scrollTo(0,0)
  scheduleURL()
 }
-function controls(open=false){
+function controls(open=$('rowDetails')?.open){
  const expanded=$('panel').querySelector('.accordion[open]')?.id
  const group=(id,title)=>`<details class="accordion" name="settings" id="${id}" ${expanded===id?'open':''}><summary><em>${id}</em>${title}</summary>`
  const field=(k,title,min=0,max=1000000)=>`<label>${title}<input id="field-${k}" type="number" step="any" min="${min}" max="${max}" value="${c[k]}" onchange="change(this,'${k}')"></label>`
  const select=(k,title,list)=>`<label>${title}<select id="field-${k}" onchange="change(this,'${k}')">${list.map(s=>'<option '+(s===c[k]?'selected':'')+'>'+s+'</option>').join('')}</select></label>`
  $('panel').innerHTML=`<section class="auto"><h3>Répartition automatique</h3>${select('priority','Priorité',priorities)}
  <small>${['Le nombre de rangs peut varier. Le calcul cherche à répartir le jeu disponible le plus régulièrement possible.','Le calcul conserve le nombre de rangs et optimise leurs effectifs.','Le calcul conserve les rangs et vise les effectifs indiqués dans « Régler chaque rang ».'][priorities.indexOf(c.priority)]}</small>
- <button id="optimize" class="main" onclick="autoLayout()">Répartir automatiquement</button><small id="feedback" role="status"></small></section>
+ <button id="optimize" class="main" onclick="autoLayout()">Répartir automatiquement</button><small id="feedback" role="status"></small><div id="reviewControls"></div></section>
  ${group('01','Sommier · mm')}${select('mode','Répartition',modes)}
  <div class="grid">${field('W','Largeur',1)}${field('D','Profondeur',1)}${field('mx','Marges latérales')}${field('my','Avant et arrière')}</div>
  <small id="min"></small><button onclick="fit()">Ajuster au minimum</button></details>
@@ -875,11 +879,13 @@ function controls(open=false){
  ${c.stagger?'<small>À un tuyau près, chaque axe du rang court tombe au milieu de deux axes du rang long. Cette règle prime sur l’alignement des extrémités.</small>'+field('offset','Décalage des rangs hors quinconce exact (mm)'):''}
  ${!c.alignEnds&&c.mode===modes[2]&&pipes.length%2?`<label><input type="checkbox" ${c.smooth?'checked':''} onchange="c.smooth=this.checked;render()"> Lisser le rang incomplet côté ut♯</label>`:''}
  <label><input type="checkbox" ${c.sort?'checked':''} onchange="c.sort=+this.checked;render()"> Trier par hauteur décroissante</label>
+ <details class="subgroup" name="rowSettings" id="rowDetails" ${open?'open':''}><summary>Régler chaque rang</summary>
  <div class="grid"><label>Rangs<input id="ranks" type="number" min="1" max="${slots()}" value="${c.count.length}" onchange="resizeRows(this)"></label><label>Max. par rang<input id="limit" type="number" min="1" max="${MAX_PIPES}" value="${c.limit||''}" placeholder="Libre" onchange="resizeRows(this)"></label></div>
- <details id="rowDetails" ${open||c.space===spaces[3]?'open':''}><summary>Régler chaque rang</summary><small>Depuis l’arrière · capacité / écart en mm</small><div id="rows"></div></details></details>
- ${placementControls()}
+ <small>Depuis l’arrière · capacité / écart en mm</small><div id="rows"></div></details>
+ <details class="subgroup" name="rowSettings" id="placementDetails" ${$('placementDetails')?.open?'open':''}><summary>Placement des rangs</summary>
+ ${placementControls()}</details></details>
  ${group('03','Espacement libre')}${select('space','Entre les tuyaux',spaces)}
- ${c.space===spaces[2]?field('rate','% de la largeur moyenne'):c.space===spaces[3]?'':field('gap',c.space===spaces[0]?'Minimum horizontal (mm)':'Écart horizontal (mm)')}
+ ${c.space===spaces[2]?field('rate','% de la largeur moyenne'):c.space===spaces[3]?`<button onclick="$('02').open=true;$('rowDetails').open=true;$('rowDetails').scrollIntoView({block:'center'})">Régler chaque rang</button>`:field('gap',c.space===spaces[0]?'Minimum horizontal (mm)':'Écart horizontal (mm)')}
  ${field('vertical','Entre les rangs (mm)')}<small>Les écarts sont mesurés entre les enveloppes. Les marges protègent le corps et le trou.</small></details>
  ${group('04','Zones interdites')}<button onclick="zone(true)">+ Bande</button> <button onclick="zone(false)">+ Rectangle</button>
  <small>Les bandes repoussent les rangs vers l’arrière. Zones en miroir sur Ut#.</small>
@@ -940,7 +946,7 @@ function autoLayout(){
  $('feedback').textContent=c.count.length+(c.count.length===1?' rang':' rangs')+(model.per===2?' côté ut':'')+' · '+c.count.join(' / ')+(model.gaps.length?' · Écarts de '+fmt(Math.min(...model.gaps))+' à '+fmt(Math.max(...model.gaps))+' mm':'')
 }
 function fit(){c.W=Math.max(1,model.minW);c.D=Math.max(1,layout(pipes,c).minD);refresh()}
-function refresh(open=false){controls(open);zoom=1;pan=[0,0];render()}
+function refresh(open){controls(open);zoom=1;pan=[0,0];render()}
 matchMedia('(max-width:850px)').addEventListener('change',()=>mobilePanel(false))
 function mobilePanel(settings){
  document.querySelector('main').classList.toggle('settings',settings)

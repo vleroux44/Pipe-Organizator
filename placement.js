@@ -75,14 +75,13 @@ function placeCustom(points,c,per,errors,issue){
 
 let moving=false
 function placementControls(){
- return `<section><h3>Placement des rangs</h3>
+ return `
  <button onclick="rowEditor()">Position X/Y des rangs</button>
  ${c.positions.length?`<small>${c.positions.map(([r,b,x,y])=>'R'+r+(c.mode===modes[2]?(b?' ut♯':' ut'):'')+' · ΔX '+fmt(x)+' · Y '+(y===null?'auto':fmt(y))).join('<br>')}</small><button onclick="c.positions=[];refresh()">Libérer tous les rangs</button>`:''}
- <div id="reviewControls"></div>
  <button onclick="linkEditor()">Relier deux rangs</button>
  ${c.links.map(([r,ref,mid,x])=>`<div class="rule"><button onclick="linkEditor(${r})">R${r} · ${mid?'Quinconce':'Axes'} sur R${ref} ${x?fmt(x)+' mm':''}</button><button aria-label="Retirer la règle" onclick="c.links=c.links.filter(a=>a[0]!==${r});refresh()">×</button></div>`).join('')}
  <small>Les positions manuelles priment sur les règles. Les écarts automatiques peuvent changer.</small>
- ${c.moves.length?`<button onclick="c.moves=[];refresh()">Libérer les positions (${c.moves.length})</button>`:''}</section>`
+ ${c.moves.length?`<button onclick="c.moves=[];refresh()">Libérer les positions (${c.moves.length})</button>`:''}`
 }
 function linkEditor(r=1){
  if(c.count.length<2){modal('<p>Prévoir au moins deux rangs.</p>');return}

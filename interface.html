@@ -75,6 +75,11 @@ textarea{width:100%;font:12px monospace;border-radius:6px;border:1px solid #c3ce
 .accordion>summary::after{content:"";margin-left:auto;margin-right:5px;width:7px;height:7px;border:solid #087468;border-width:0 2px 2px 0;transform:rotate(45deg)}
 .accordion[open]>summary::after{transform:rotate(225deg)}
 .accordion>summary:hover,.accordion[open]>summary{color:#087468}
+.subgroup{margin-top:12px;border:1px solid #d5e5e3;border-radius:8px;padding:0 10px}
+.subgroup[open]{padding-bottom:12px}
+.subgroup>summary{padding:13px 0;margin:0;font-weight:600;color:#096e68}
+.subgroup button,#reviewControls button{margin-top:8px}
+#reviewControls button{color:#99521a;width:100%}
 </style>
 <header><svg width="35" height="36" viewBox="0 0 35 36" stroke="#efbb79" stroke-width="4"><path d="M3 32V15M10 32V8M17 32V2M24 32V8M31 32V15"/></svg><a class="home" href="./" onclick="event.preventDefault();goHome()" title="Revenir au plan initial"><b>Pipe-Organizator</b></a><span class="csv">CSV</span><select aria-label="Catalogue CSV" title="Catalogue CSV" id="catalog" onchange="chooseCatalog(this.value)"></select><i></i><button id="undo" title="Annuler (⌘Z ou Ctrl+Z)" onclick="travel(-1)">↶ Annuler</button><button id="redo" aria-label="Rétablir" title="Rétablir (⌘⇧Z ou Ctrl+Maj+Z)" onclick="travel(1)">↷</button><button onclick="share()">Partager</button><button onclick="openFile()">Importer</button><button onclick="save()">Enregistrer</button><button class="main" onclick="exportsMenu()">Exporter ↓</button></header>
 <div class="mobileOnly"><button class="active" onclick="mobilePanel(false)">Visualisation</button><button onclick="mobilePanel(true)">Réglages</button></div>
