@@ -1,15 +1,22 @@
 // [rang cible, rang de référence, 0 = axes / 1 = milieux, décalage en mm, décalage en places]
 // Les axes ut# sont lus de droite à gauche pour préserver le miroir.
+function adjusted(c){
+ return (c.stretch??100)!==100||Object.values(c.fine||{}).some(a=>a.dy||a.scale)
+}
 function placeCustom(points,c,per,errors,issue){
  const rules=new Map(c.links.map(rule=>[rule[0],rule]))
  const fixed=new Map(c.moves.map(([id,x,y])=>[id,{x,y}]))
- const gaps=[]
+ const gaps=[],checkAll=c.positions.length||adjusted(c)
+ function scale(x,percent){
+   return percent===100?x:c.W/2+(x-c.W/2)*percent/100
+ }
 
  for(const p of points){
    const pos=c.positions.find(a=>a[0]===p.r&&a[1]===p.b)
    p.rowShift=pos?.[2]??0
-   p.rowY=p.y=pos?.[3]??p.y
-   if(!rules.has(p.r))p.x+=p.rowShift
+   p.rowY=p.y=(pos?.[3]??p.y)+(c.fine?.[p.r]?.dy||0)
+   // Une liaison utilise les axes déjà étirés de la référence.
+   if(!rules.has(p.r))p.x=scale(p.x,(c.stretch??100)*(c.fine?.[p.r]?.scale??100)/100)+p.rowShift
    if(fixed.has(p.id))Object.assign(p,fixed.get(p.id),{fixed:true})
  }
  for(let b=0;b<per;b++){
@@ -36,7 +43,7 @@ function placeCustom(points,c,per,errors,issue){
          if(p.fixed)return
          const i=j+start
          const x=(mid?(at(i)+at(i+1))/2:at(i))+offset
-         p.x=(b?c.W-x:x)+p.rowShift
+         p.x=scale(b?c.W-x:x,c.fine?.[r]?.scale??100)+p.rowShift
        })
      }
      active.delete(r);done.add(r)
@@ -51,7 +58,7 @@ function placeCustom(points,c,per,errors,issue){
    ]
    for(let i=0;i<board.length;i++)for(const q of board.slice(i+1)){
      const p=board[i]
-     if(!c.positions.length&&!p.fixed&&!q.fixed&&!rules.has(p.r)&&!rules.has(q.r))continue
+     if(!checkAll&&!p.fixed&&!q.fixed&&!rules.has(p.r)&&!rules.has(q.r))continue
      const collision=bounds(p).some(([x,y,w,h])=>bounds(q).some(([u,v,l,d])=>
        Math.abs(x-u)<(w+l)/2-EPS&&Math.abs(y-v)<(h+d)/2-EPS))
      if(collision)issue('Enveloppes superposées',p,q)
@@ -119,7 +126,7 @@ function setPosition(id,x,y){
  c.moves=c.moves.filter(a=>a[0]!==id)
  if(x!==undefined)c.moves.push([id,x,y])
  sel=id;showInfo=true
- controls($('rowDetails').open)
+ controls()
  render()
 }
 function positionEditor(id){
@@ -170,8 +177,8 @@ function planGestures(el,box){
    drag=null
    if(coords&&moving==='row'){
      c.positions=c.positions.filter(a=>a[0]!==pipe.r||a[1]!==pipe.b)
-     c.positions.push([pipe.r,pipe.b,...coords])
-     controls($('rowDetails').open)
+     c.positions.push([pipe.r,pipe.b,coords[0],coords[1]-(c.fine[pipe.r]?.dy||0)])
+     controls()
      render()
    }else if(coords)setPosition(pipe.id,...coords)
    else if(pipe&&!changed){showInfo=true;sel=pipe.id;render()}
@@ -201,7 +208,7 @@ function rowEditor(){
    const {r,sides}=selection()
    const pos=c.positions.find(a=>a[0]===r&&a[1]===sides[0])
    fields.shift.value=pos?.[2]??0
-   fields.height.value=pos?.[3]??''
+   fields.height.value=pos?.[3]==null?'':pos[3]+(c.fine[r]?.dy||0)
    $('rowHelp').textContent=sides.map(b=>{
      const p=model.points.find(a=>a.r===r&&a.b===b)
      return (model.per===1?'':b?'Ut♯ ':'Ut ')+(p?'Y actuel '+fmt(p.rowY??p.y)+' mm':'Rang vide')
@@ -210,7 +217,7 @@ function rowEditor(){
  function apply(reset){
    const {r,sides}=selection()
    c.positions=c.positions.filter(a=>a[0]!==r||!sides.includes(a[1]))
-   const dx=+fields.shift.value,y=fields.height.value===''?null:+fields.height.value
+   const dx=+fields.shift.value,y=fields.height.value===''?null:+fields.height.value-(c.fine[r]?.dy||0)
    if(!reset&&(dx||y!==null))for(const b of sides)c.positions.push([r,b,b&&sides.length===2?-dx:dx,y])
    $('modal').close();refresh()
  }

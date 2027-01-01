@@ -27,6 +27,7 @@ function remember(name,data,persist=true){
  return unique
 }
 function activate(name,list){
+ work=null;c.fine={};c.stretch=100
  otherConfig=null;c.positions=[];c.accepted=[];c.moves=[];c.links=[]
  if(pipes.length!==list.length){
    pipes=list;otherConfig=null;c.limit=0;resetRows(c.count.length)
@@ -56,7 +57,19 @@ function validated(q){
  if(!rows(links,5)||!rows(moves,3)||links.some(a=>!positive(a[1])||![0,1].includes(a[2])||!Number.isInteger(a[4])||Math.abs(a[4])>128))throw Error('Placement invalide')
  const positions=q.positions??[],accepted=q.accepted??[]
  if(!Array.isArray(positions)||positions.length>2*MAX_PIPES||!positions.every(a=>Array.isArray(a)&&a.length===4&&positive(a[0])&&[0,1].includes(a[1])&&Number.isFinite(a[2])&&(a[3]===null||Number.isFinite(a[3])))||!Array.isArray(accepted)||!accepted.every(k=>typeof k==='string'))throw Error('Positions ou dérogations invalides')
- return {positions,accepted,links,moves,alignEnds:!!q.alignEnds,stagger:!!q.stagger,offset:q.offset??15,smooth:!!q.smooth,sort:+!!q.sort,zones:q.zones.map(({band,x,y,w,h})=>({band,x,y,w,h})),W:q.W,D:q.D,
+ const fine={},stretch=q.stretch??100
+ const percent=v=>valid(v,25)&&v<=175
+ if(!percent(stretch))throw Error('Largeur invalide')
+ for(const [r,a] of Object.entries(q.fine??{})){
+   if(!positive(+r)||String(+r)!==r||!a||typeof a!=='object')throw Error('Rang invalide')
+   const out={}
+   for(const [k,v] of Object.entries(a)){
+     if(!(k==='dy'?Number.isFinite(v)&&Math.abs(v)<=1000000:k==='scale'?percent(v):k==='noStagger'?v===1:['align','smooth'].includes(k)&&[1,2].includes(v)))throw Error('Ajustement invalide')
+     out[k]=v
+   }
+   fine[r]=out
+ }
+ return {fine,stretch,positions,accepted,links,moves,alignEnds:!!q.alignEnds,stagger:!!q.stagger,offset:q.offset??15,smooth:!!q.smooth,sort:q.sort===2?2:+!!q.sort,zones:q.zones.map(({band,x,y,w,h})=>({band,x,y,w,h})),W:q.W,D:q.D,
    mx:q.mx,my:q.my,vertical:q.vertical,gap:q.gap,rate:q.rate,mode:q.mode,order:q.order,space:q.space,
    priority:priorities.includes(q.priority)?q.priority:priorities[0],limit:q.limit||0,avoid:!!q.avoid,count:q.count,gaps:q.gaps}
 }
@@ -67,7 +80,7 @@ function applyProject(p){
  const next=validated(p.c),list=parse(p.data??baseCSV)
  const name=typeof p.name==='string'?p.name.replace(/[\/\\]/g,'-').trim().slice(0,120):''
  catalogName=name||defaultName
- otherConfig=null;c=next;pipes=list;sel=1
+ work=null;otherConfig=null;c=next;pipes=list;sel=1
  refresh()
 }
 function save(){download('Pipe-Organizator.json',JSON.stringify(project()),'application/json')}
@@ -93,13 +106,13 @@ let current=null,restoring=false
 function recordChange(){
  const p=project()
  const key=JSON.stringify([p.c,p.name,p.data])
- if(current?.key===key)return
+ if(current?.key===key){current.work=work;return}
  if(current&&!restoring){
    past.push(current)
    if(past.length>100)past.shift()
    future.length=0
  }
- current={key,p,other:structuredClone(otherConfig)}
+ current={key,p,other:structuredClone(otherConfig),work}
  $('undo').disabled=!past.length
  $('redo').disabled=!future.length
  $('feedback').textContent=''
@@ -108,16 +121,16 @@ function recordChange(){
 }
 function travel(direction){
  const focused=$('panel').contains(document.activeElement)?document.activeElement.id:''
- const open=$('rowDetails').open
  const from=direction<0?past:future,to=direction<0?future:past
  if(!from.length)return
  const state=from.pop()
  to.push(current)
  restoring=true
  try{
+   work=teamRole||!state.work?.revision?state.work:null
    otherConfig=structuredClone(state.other);c=structuredClone(state.p.c)
    catalogName=state.p.name;pipes=parse(state.p.data)
-   refresh(open)
+   refresh()
    if(focused)$(focused)?.focus({preventScroll:true})
  }finally{restoring=false}
 }
@@ -153,7 +166,7 @@ async function transform(bytes,stream){
 }
 // Ordre stable des champs du format o2. Les valeurs omises reprennent
 // les réglages initiaux de cette version.
-const shareFields='W D mx my vertical gap rate count gaps mode order space priority sort limit avoid zones stagger offset smooth alignEnds links moves positions accepted'.split(' ')
+const shareFields='W D mx my vertical gap rate count gaps mode order space priority sort limit avoid zones stagger offset smooth alignEnds links moves positions accepted fine stretch'.split(' ')
 const choices={mode:modes,order:orders,space:spaces,priority:priorities}
 async function encodeProject(p){
  const delta=[]
@@ -253,7 +266,16 @@ async function loadHash(){
  try{
    const source=location.hash
    const p=await decodeProject(source)
-   if(location.hash===source){applyProject(p);openedLink={key:current.key,hash:source};markVariant()}
+   if(location.hash===source){
+     applyProject(p)
+     openedLink={key:current.key,hash:source}
+     const line=$('variantsData').textContent.split(/\r?\n/).find(row=>row.endsWith(source))
+     if(line){
+       const [id,name]=line.split(';')
+       current.work=work={id,name,url:location.href}
+     }
+     markVariant()
+   }
  }catch{
    if(!current)refresh()
    $('feedback').className='fail';$('feedback').textContent='Lien invalide. Configuration reçue ignorée.'

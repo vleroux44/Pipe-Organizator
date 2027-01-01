@@ -4,7 +4,7 @@
  function verify(value){if(!value)throw Error('Échec du contrôle '+checks);checks++}
  const data=parse(raw)
  verify(parse(csv(data)).length===73)
- for(const mode of modes)for(const order of orders)for(const space of spaces)for(const sort of [0,1])for(const zones of [[],[{band:true,x:0,w:1,y:175,h:45}]]){
+ for(const mode of modes)for(const order of orders)for(const space of spaces)for(const sort of [0,1,2])for(const zones of [[],[{band:true,x:0,w:1,y:175,h:45}]]){
  const q={...defaults,limit:0,mode,order,space,sort,zones,count:mode===modes[2]?[5,6,7,9,10]:[10,11,13,17,22],gaps:[9,17,10,15,12]}
  const a=layout(data,q)
  q.W=a.minW;q.D=a.minD
@@ -152,5 +152,26 @@
  verify(forced.errors.length>0&&forced.bad.has(1)&&forced.bad.has(2))
  const mirrored=layout(data,{...defaults,mode:modes[2],count:[5,6,7,9,10],positions:[[1,0,3,325],[1,1,-3,325]]})
  verify(mirrored.points[0].y===325&&mirrored.points[1].y===325&&Math.abs(mirrored.points[0].x+mirrored.points[1].x-defaults.W)<EPS)
+ // Ajustements d’un rang, élargissement global et transmission dans le lien.
+ const adjustedConfig={...defaults,fine:{1:{dy:7.5,scale:92},2:{align:1,noStagger:1}},stretch:95,sort:2}
+ const expected=layout(data,{...defaults,sort:2}),actual=layout(data,adjustedConfig)
+ verify(groupsFor(data,adjustedConfig).every((g,i,a)=>!i||g.height>=a[i-1].height))
+ verify(actual.points[0].y===expected.points[0].y+7.5)
+ verify(Math.abs(actual.points[0].x-450-(expected.points[0].x-450)*.92*.95)<EPS)
+ verify(actual.points.at(-1).y===expected.points.at(-1).y)
+ const fragment=await encodeProject({c:adjustedConfig,name:defaultName,data:baseCSV})
+ const decoded=validated((await decodeProject(fragment)).c)
+ verify(JSON.stringify(layout(data,decoded).points)===JSON.stringify(actual.points))
+ const expanded=layout(equal,{...defaults,space:spaces[4],count:[8]})
+ verify(expanded.gaps[0]>expanded.gaps[3]&&expanded.gaps.every((g,i,a)=>Math.abs(g-a.at(-1-i))<EPS))
+ const localSmooth=layout(data,{...q,smooth:false,fine:{5:{smooth:1}}})
+ verify(localSmooth.points.every((p,i)=>p.x===smooth.points[i].x))
+ const plain=layout(equal,{...defaults,count:[4,4]})
+ const noZig=layout(equal,{...defaults,count:[4,4],stagger:true,fine:{1:{noStagger:1}}})
+ verify(noZig.points[0].x===plain.points[0].x&&noZig.points[4].x!==plain.points[4].x)
+ const linkedWide=layout(equal,{...defaults,count:[4,3,1],stretch:85,links:[[2,1,1,0,0]]})
+ verify(linkedWide.points[4].x===(linkedWide.points[0].x+linkedWide.points[1].x)/2)
+ const locked=layout(equal,{...adjustedConfig,moves:[[1,43,99]]}).points.find(p=>p.id===1)
+ verify(locked.x===43&&locked.y===99)
  return checks
 })()

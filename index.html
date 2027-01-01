@@ -80,8 +80,27 @@ textarea{width:100%;font:12px monospace;border-radius:6px;border:1px solid #c3ce
 .subgroup>summary{padding:13px 0;margin:0;font-weight:600;color:#096e68}
 .subgroup button,#reviewControls button{margin-top:8px}
 #reviewControls button{color:#99521a;width:100%}
+h4{margin:18px 0 8px;color:#234451}
+.slider{display:grid;grid-template-columns:1fr 80px;gap:12px;align-items:center}
+.slider input[type=range]{accent-color:#087468;padding:0;cursor:ew-resize}
+.presets{display:flex;flex-wrap:wrap;gap:5px}
+.presets [aria-pressed=true]{background:#edf6f4;border-color:#087468;color:#096e68}
+.presets button{flex:auto;font-size:13px;padding:8px}
+#rowReadout,#totalSlots{margin-top:10px;color:#096e68;font-variant-numeric:tabular-nums}
+#fineControls button,#optimize{margin-top:10px;width:100%}
+.workspace{width:min(380px,75vw);overflow-wrap:anywhere}
+.workspace textarea{font:inherit;margin-top:6px}
+.workspace button{margin:8px 6px 0 0}
+.workspace section{padding:10px 0}
+.workspace p{white-space:pre-wrap;margin:6px 0;color:#213744}
+#teamError:empty,#previewRow{display:none}
+@media screen and (max-width:850px){
+ #previewRow{display:block;position:sticky;top:56px;background:white;z-index:1}
+ #previewRow svg{width:100%;height:min(22vh,155px)}
+ .workspace input,.workspace textarea{font-size:16px}
+}
 </style>
-<header><svg width="35" height="36" viewBox="0 0 35 36" stroke="#efbb79" stroke-width="4"><path d="M3 32V15M10 32V8M17 32V2M24 32V8M31 32V15"/></svg><a class="home" href="./" onclick="event.preventDefault();goHome()" title="Revenir au plan initial"><b>Pipe-Organizator</b></a><span class="csv">CSV</span><select aria-label="Catalogue CSV" title="Catalogue CSV" id="catalog" onchange="chooseCatalog(this.value)"></select><i></i><button id="undo" title="Annuler (⌘Z ou Ctrl+Z)" onclick="travel(-1)">↶ Annuler</button><button id="redo" aria-label="Rétablir" title="Rétablir (⌘⇧Z ou Ctrl+Maj+Z)" onclick="travel(1)">↷</button><button onclick="share()">Partager</button><button onclick="openFile()">Importer</button><button onclick="save()">Enregistrer</button><button class="main" onclick="exportsMenu()">Exporter ↓</button></header>
+<header><svg width="35" height="36" viewBox="0 0 35 36" stroke="#efbb79" stroke-width="4"><path d="M3 32V15M10 32V8M17 32V2M24 32V8M31 32V15"/></svg><a class="home" href="./" onclick="event.preventDefault();goHome()" title="Revenir au plan initial"><b>Pipe-Organizator</b></a><span class="csv">CSV</span><select aria-label="Catalogue CSV" title="Catalogue CSV" id="catalog" onchange="chooseCatalog(this.value)"></select><i></i><button id="undo" title="Annuler (⌘Z ou Ctrl+Z)" onclick="travel(-1)">↶ Annuler</button><button id="redo" aria-label="Rétablir" title="Rétablir (⌘⇧Z ou Ctrl+Maj+Z)" onclick="travel(1)">↷</button><button onclick="share()">Partager</button><button onclick="openFile()">Importer</button><button onclick="save()">Fichier JSON</button><button id="team" onclick="teamDialog()">Atelier</button><button class="main" onclick="exportsMenu()">Exporter ↓</button></header>
 <div class="mobileOnly"><button class="active" onclick="mobilePanel(false)">Visualisation</button><button onclick="mobilePanel(true)">Réglages</button></div>
 <main><aside id="panel"></aside><article><nav id="nav"></nav><strong id="variantName" hidden></strong><div id="stage"></div><div class="line" id="info"></div><footer id="status"></footer></article></main>
 <dialog id="modal"></dialog><input type="file" id="file" accept=".csv,.json" hidden style="display:none">
@@ -201,7 +220,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
 const modes=['Chromatique','Ut / Ut# réunis','Deux sommiers']
 const orders=['Gauche → droite','Droite → gauche','Serpentin','Grands aux extrémités','Grands au centre']
-const spaces=['Réparti','Fixe','Proportionnel','Par rang']
+const spaces=['Réparti','Fixe','Proportionnel','Par rang','Depuis le centre']
 const priorities=['Espacements réguliers','Nombre de rangs fixé','Effectifs par rang']
 const EPS=1e-7
 function groupsFor(pipes,c){
@@ -216,7 +235,7 @@ function groupsFor(pipes,c){
      depth:Math.max(...pair.map(p=>Math.max(p.profondeur,p.bouchon)+2*Math.abs(p.dy)),...pair.map(p=>p.percage))
    })
  }
- if(c.sort)groups.sort((a,b)=>b.height-a.height)
+ if(c.sort)groups.sort((a,b)=>c.sort===2?a.height-b.height:b.height-a.height)
  return groups
 }
 function arrange(a,r,c){
@@ -233,7 +252,13 @@ function arrange(a,r,c){
 }
 // Réserver le même rayon sur chaque bord, y compris pour les paires.
 function withEndAxes(c,groups){
- return c.alignEnds?{...c,radius:Math.max(...groups.map(g=>g.width))/2}:c
+ return c.alignEnds||Object.values(c.fine||{}).some(a=>a.align===1)?{...c,radius:Math.max(...groups.map(g=>g.width))/2}:c
+}
+// Répartir uniquement la largeur libre, avec un poids symétrique de 1 à 2.
+function centerExtras(n,free){
+ const weights=Array.from({length:n},(_,i)=>1+Math.abs(2*i+1-n)/Math.max(1,n-1))
+ const total=weights.reduce((sum,w)=>sum+w,0)
+ return weights.map(w=>Math.max(0,free)*w/total)
 }
 function alignedShape(a,r,c,depth){
  function distribute(row){
@@ -247,10 +272,11 @@ function alignedShape(a,r,c,depth){
    })
    const len=2*c.radius+steps.reduce((s,v)=>s+v,0)
    const extra=Math.max(0,c.W-2*c.mx-len)/(n-1)
+   const bonus=c.space===spaces[4]?centerExtras(n-1,c.W-2*c.mx-len):null
    let x=Math.min(c.mx+c.radius,(c.W-len)/2+c.radius)
    const xs=[x]
    steps.forEach((v,j)=>{
-     x+=v+extra
+     x+=v+(bonus?.[j]??extra)
      xs.push(x+(j<n-2?(r%2?shift:-shift):0))
    })
    return {xs,len,gaps:steps.map((_,j)=>xs[j+1]-xs[j]-(row[j].width+row[j+1].width)/2)}
@@ -258,7 +284,7 @@ function alignedShape(a,r,c,depth){
  const main=distribute(a),centers=main.xs,mirror=centers.slice()
  const active=a.filter(g=>g.pair.length===2)
  let len=main.len
- if(active.length&&active.length<a.length){
+ if(active.length&&active.length<a.length&&c.fine?.[r+1]?.smooth!==2){
    const short=distribute(active)
    active.forEach((g,i)=>mirror[a.indexOf(g)]=short.xs[i])
    len=Math.max(len,short.len)
@@ -269,6 +295,9 @@ function alignedShape(a,r,c,depth){
 }
 // Même géométrie pour la recherche, le plan, la 3D et les exports.
 function rowShape(slice,r,c){
+ const fine=c.fine?.[r+1]
+ if(fine)c={...c,alignEnds:fine.align?fine.align===1:c.alignEnds,smooth:fine.smooth?fine.smooth===1:c.smooth}
+ if(fine?.noStagger)c={...c,stagger:false}
  const a=arrange(slice,r,c)
  const depth=Math.max(0,...a.map(g=>g.depth))
  if(c.alignEnds)return alignedShape(a,r,c,depth)
@@ -278,7 +307,10 @@ function rowShape(slice,r,c){
  const len=reserve+a.reduce((s,g)=>s+g.width,0)+gaps.reduce((s,v)=>s+v,0)
  const slack=c.W-2*c.mx-len
  const extra=c.space===spaces[0]&&gaps.length?Math.max(0,slack)/gaps.length:0
- let left=(c.W-len-extra*gaps.length)/2+(r%2?reserve:0)
+ const bonus=c.space===spaces[4]?centerExtras(gaps.length,slack):[]
+ bonus.forEach((v,i)=>gaps[i]+=v)
+ const distributed=bonus.reduce((a,b)=>a+b,0)
+ let left=(c.W-len-extra*gaps.length-distributed)/2+(r%2?reserve:0)
  const first=left
  const centers=a.map((g,j)=>{
    const x=left+g.width/2
@@ -290,12 +322,12 @@ function rowShape(slice,r,c){
  const active=a.map((g,i)=>i).filter(i=>a[i].pair.length===2)
  const mirrorGaps=[]
  if(c.smooth&&active.length&&active.length<a.length){
-   const span=len-reserve+extra*gaps.length
+   const mirrorSpan=len-reserve+extra*gaps.length+distributed
    const used=active.reduce((sum,j,k)=>sum+a[j].width+(k?gaps[j-1]+extra:0),0)
-   const bonus=(span-used)/Math.max(1,active.length-1)
+   const bonus=(mirrorSpan-used)/Math.max(1,active.length-1)
    let x=first
    active.forEach((j,k)=>{
-     mirror[j]=active.length===1?first+span/2:x+a[j].width/2
+     mirror[j]=active.length===1?first+mirrorSpan/2:x+a[j].width/2
      if(k+1<active.length){
        const gap=gaps[active[k+1]-1]+extra+bonus
        mirrorGaps.push(gap)
@@ -323,7 +355,7 @@ function midpointRows(shapes,c,per){
  for(let b=0;b<per;b++){
    const rows=shapes.map((s,r)=>{
      const indices=s.a.map((g,i)=>i).filter(i=>s.a[i].pair[b])
-     return {s,r,indices,n:indices.length}
+     return {s,r,indices,n:c.fine?.[r+1]?.noStagger?0:indices.length}
    })
    for(let start=0;start<rows.length;){
      let end=start+1
@@ -348,7 +380,8 @@ function midpointRows(shapes,c,per){
        }
        requirements.set(n,steps)
      }
-     if(c.alignEnds)edgeL=edgeR=c.radius
+     const aligned=chain.some(({r,n})=>n===count&&(c.fine?.[r+1]?.align?c.fine[r+1].align===1:c.alignEnds))
+     if(aligned)edgeL=edgeR=c.radius
      // Agrandir les intervalles sources si les tuyaux du rang court
      // exigent davantage de place. Les moyennes restent exactes.
      const steps=requirements.get(count)
@@ -365,9 +398,10 @@ function midpointRows(shapes,c,per){
        }
      }
      const length=edgeL+edgeR+steps.reduce((a,v)=>a+v,0)
-     const bonus=c.alignEnds||c.space===spaces[0]?Math.max(0,c.W-2*c.mx-length)/(count-1):0
+     const bonus=aligned||c.space===spaces[0]||c.space===spaces[4]?Math.max(0,c.W-2*c.mx-length)/(count-1):0
      const xs=[(c.W-length-bonus*(count-1))/2+edgeL]
-     for(const step of steps)xs.push(xs.at(-1)+step+bonus)
+     const extras=c.space===spaces[4]?centerExtras(steps.length,bonus*steps.length):null
+     steps.forEach((step,i)=>xs.push(xs.at(-1)+step+(extras?.[i]??bonus)))
      const grid=new Map([[count,xs]])
      for(let n=count-1;requirements.has(n);n--)grid.set(n,mid(grid.get(n+1)))
      for(const {s,indices,n} of chain){
@@ -403,8 +437,9 @@ function layout(pipes,c){
    return slice
  })
  const shapes=c.count.map((n,r)=>{
-   const linked=c.stagger&&[slices[r-1],slices[r+1]].some(other=>{
-     if(!other)return false
+   const linked=c.stagger&&!c.fine?.[r+1]?.noStagger&&[r-1,r+1].some(i=>{
+     const other=slices[i]
+     if(!other||c.fine?.[i+1]?.noStagger)return false
      for(let b=0;b<per;b++){
        const n=slices[r].filter(g=>g.pair[b]).length,m=other.filter(g=>g.pair[b]).length
        if(n&&m&&Math.abs(n-m)===1)return true
@@ -444,7 +479,7 @@ function layout(pipes,c){
    issues.push({key,label,accepted:ok})
    for(const p of affected)(ok?warn:bad).add(p.id)
  }
- const customGaps=(c.moves?.length||c.links?.length||c.positions?.length)?placeCustom(points,c,per,errors,issue):null
+ const customGaps=(c.moves?.length||c.links?.length||c.positions?.length||adjusted(c))?placeCustom(points,c,per,errors,issue):null
  points.forEach((p,i)=>{
    const w=Math.max(p.largeur,p.bouchon),d=Math.max(p.profondeur,p.bouchon)
    const radius=p.percage/2
@@ -475,16 +510,23 @@ function layout(pipes,c){
 
 // [rang cible, rang de référence, 0 = axes / 1 = milieux, décalage en mm, décalage en places]
 // Les axes ut# sont lus de droite à gauche pour préserver le miroir.
+function adjusted(c){
+ return (c.stretch??100)!==100||Object.values(c.fine||{}).some(a=>a.dy||a.scale)
+}
 function placeCustom(points,c,per,errors,issue){
  const rules=new Map(c.links.map(rule=>[rule[0],rule]))
  const fixed=new Map(c.moves.map(([id,x,y])=>[id,{x,y}]))
- const gaps=[]
+ const gaps=[],checkAll=c.positions.length||adjusted(c)
+ function scale(x,percent){
+   return percent===100?x:c.W/2+(x-c.W/2)*percent/100
+ }
 
  for(const p of points){
    const pos=c.positions.find(a=>a[0]===p.r&&a[1]===p.b)
    p.rowShift=pos?.[2]??0
-   p.rowY=p.y=pos?.[3]??p.y
-   if(!rules.has(p.r))p.x+=p.rowShift
+   p.rowY=p.y=(pos?.[3]??p.y)+(c.fine?.[p.r]?.dy||0)
+   // Une liaison utilise les axes déjà étirés de la référence.
+   if(!rules.has(p.r))p.x=scale(p.x,(c.stretch??100)*(c.fine?.[p.r]?.scale??100)/100)+p.rowShift
    if(fixed.has(p.id))Object.assign(p,fixed.get(p.id),{fixed:true})
  }
  for(let b=0;b<per;b++){
@@ -511,7 +553,7 @@ function placeCustom(points,c,per,errors,issue){
          if(p.fixed)return
          const i=j+start
          const x=(mid?(at(i)+at(i+1))/2:at(i))+offset
-         p.x=(b?c.W-x:x)+p.rowShift
+         p.x=scale(b?c.W-x:x,c.fine?.[r]?.scale??100)+p.rowShift
        })
      }
      active.delete(r);done.add(r)
@@ -526,7 +568,7 @@ function placeCustom(points,c,per,errors,issue){
    ]
    for(let i=0;i<board.length;i++)for(const q of board.slice(i+1)){
      const p=board[i]
-     if(!c.positions.length&&!p.fixed&&!q.fixed&&!rules.has(p.r)&&!rules.has(q.r))continue
+     if(!checkAll&&!p.fixed&&!q.fixed&&!rules.has(p.r)&&!rules.has(q.r))continue
      const collision=bounds(p).some(([x,y,w,h])=>bounds(q).some(([u,v,l,d])=>
        Math.abs(x-u)<(w+l)/2-EPS&&Math.abs(y-v)<(h+d)/2-EPS))
      if(collision)issue('Enveloppes superposées',p,q)
@@ -594,7 +636,7 @@ function setPosition(id,x,y){
  c.moves=c.moves.filter(a=>a[0]!==id)
  if(x!==undefined)c.moves.push([id,x,y])
  sel=id;showInfo=true
- controls($('rowDetails').open)
+ controls()
  render()
 }
 function positionEditor(id){
@@ -645,8 +687,8 @@ function planGestures(el,box){
    drag=null
    if(coords&&moving==='row'){
      c.positions=c.positions.filter(a=>a[0]!==pipe.r||a[1]!==pipe.b)
-     c.positions.push([pipe.r,pipe.b,...coords])
-     controls($('rowDetails').open)
+     c.positions.push([pipe.r,pipe.b,coords[0],coords[1]-(c.fine[pipe.r]?.dy||0)])
+     controls()
      render()
    }else if(coords)setPosition(pipe.id,...coords)
    else if(pipe&&!changed){showInfo=true;sel=pipe.id;render()}
@@ -676,7 +718,7 @@ function rowEditor(){
    const {r,sides}=selection()
    const pos=c.positions.find(a=>a[0]===r&&a[1]===sides[0])
    fields.shift.value=pos?.[2]??0
-   fields.height.value=pos?.[3]??''
+   fields.height.value=pos?.[3]==null?'':pos[3]+(c.fine[r]?.dy||0)
    $('rowHelp').textContent=sides.map(b=>{
      const p=model.points.find(a=>a.r===r&&a.b===b)
      return (model.per===1?'':b?'Ut♯ ':'Ut ')+(p?'Y actuel '+fmt(p.rowY??p.y)+' mm':'Rang vide')
@@ -685,7 +727,7 @@ function rowEditor(){
  function apply(reset){
    const {r,sides}=selection()
    c.positions=c.positions.filter(a=>a[0]!==r||!sides.includes(a[1]))
-   const dx=+fields.shift.value,y=fields.height.value===''?null:+fields.height.value
+   const dx=+fields.shift.value,y=fields.height.value===''?null:+fields.height.value-(c.fine[r]?.dy||0)
    if(!reset&&(dx||y!==null))for(const b of sides)c.positions.push([r,b,b&&sides.length===2?-dx:dx,y])
    $('modal').close();refresh()
  }
@@ -788,7 +830,7 @@ function optimizeRows(pipes,config){
          const n=end-start
          if(sums[end]-sums[start]>usable+EPS)break
          if(sums[start]>usable*r+EPS)continue
-         const key=[start,end,c.space===spaces[3]?c.gaps[r]??c.gap:0,c.stagger||c.order===orders[2]?r%2:0].join('/')
+         const key=[start,end,JSON.stringify(c.fine?.[r+1]),c.space===spaces[3]?c.gaps[r]??c.gap:0,c.stagger||c.order===orders[2]?r%2:0].join('/')
          let shape=cache.get(key)
          if(!shape){
            const {slack,depth,blocks}=rowShape(groups.slice(start,end),r,c)
@@ -839,7 +881,7 @@ function parse(txt){
   return p
  })
 }
-let otherConfig=null,pipes=parse(raw),c={positions:[],accepted:[],links:[],moves:[],alignEnds:false,stagger:false,offset:15,smooth:false,sort:0,zones:[],W:900,D:450,mx:25,my:20,vertical:20,gap:12,rate:25,mode:modes[0],order:orders[0],space:spaces[0],priority:priorities[0],limit:0,avoid:false,count:[10,11,13,17,22],gaps:[12,12,12,12,12]},model,sel=1,view=0,zoom=1,pan=[0,0],drawBodies=true,notes=true,cleanup=()=>{}
+let otherConfig=null,pipes=parse(raw),c={fine:{},stretch:100,positions:[],accepted:[],links:[],moves:[],alignEnds:false,stagger:false,offset:15,smooth:false,sort:0,zones:[],W:900,D:450,mx:25,my:20,vertical:20,gap:12,rate:25,mode:modes[0],order:orders[0],space:spaces[0],priority:priorities[0],limit:0,avoid:false,count:[10,11,13,17,22],gaps:[12,12,12,12,12]},model,sel=1,view=0,zoom=1,pan=[0,0],drawBodies=true,notes=true,cleanup=()=>{}
 const defaults=structuredClone(c)
 let showInfo=false
 function slots(){return Math.ceil(pipes.length/(c.mode===modes[2]?2:1))}
@@ -850,6 +892,7 @@ function resetRows(n){
  c.gaps=c.count.map((_,i)=>c.gaps[i]??c.gap)
 }
 function goHome(){
+ selectedRow=1
  view=0;showInfo=false;moving=false;notes=true;drawBodies=true
  comparison=false;chosen.clear();openedLink=null
  document.querySelector('main').classList.remove('settings')
@@ -861,42 +904,65 @@ function goHome(){
  window.scrollTo(0,0)
  scheduleURL()
 }
-function controls(open=$('rowDetails')?.open){
+function controls(){
  const expanded=$('panel').querySelector('.accordion[open]')?.id
  const group=(id,title)=>`<details class="accordion" name="settings" id="${id}" ${expanded===id?'open':''}><summary><em>${id}</em>${title}</summary>`
  const field=(k,title,min=0,max=1000000)=>`<label>${title}<input id="field-${k}" type="number" step="any" min="${min}" max="${max}" value="${c[k]}" onchange="change(this,'${k}')"></label>`
  const select=(k,title,list)=>`<label>${title}<select id="field-${k}" onchange="change(this,'${k}')">${list.map(s=>'<option '+(s===c[k]?'selected':'')+'>'+s+'</option>').join('')}</select></label>`
- $('panel').innerHTML=`<section class="auto"><h3>Répartition automatique</h3>${select('priority','Priorité',priorities)}
- <small>${['Le nombre de rangs peut varier. Le calcul cherche à répartir le jeu disponible le plus régulièrement possible.','Le calcul conserve le nombre de rangs et optimise leurs effectifs.','Le calcul conserve les rangs et vise les effectifs indiqués dans « Régler chaque rang ».'][priorities.indexOf(c.priority)]}</small>
- <button id="optimize" class="main" onclick="autoLayout()">Répartir automatiquement</button><small id="feedback" role="status"></small><div id="reviewControls"></div></section>
- ${group('01','Sommier · mm')}${select('mode','Répartition',modes)}
+ $('panel').innerHTML=` <div id="reviewControls"></div>
+ ${group('01','Sommiers et contraintes')}
+ ${select('mode','Répartition',modes)}
  <div class="grid">${field('W','Largeur',1)}${field('D','Profondeur',1)}${field('mx','Marges latérales')}${field('my','Avant et arrière')}</div>
- <small id="min"></small><button onclick="fit()">Ajuster au minimum</button></details>
- ${group('02','Implantation')}${select('order','Sens des rangs',orders)}
- <label><input type="checkbox" ${c.sort?'checked':''} onchange="c.sort=+this.checked;render()"> Trier par hauteur décroissante</label>
- <details class="subgroup" name="rowSettings" id="geometryDetails" ${$('geometryDetails')?.open?'open':''}><summary>Géométrie des rangs</summary>
- <label><input type="checkbox" id="alignEnds" ${c.alignEnds?'checked':''} onchange="c.alignEnds=this.checked;refresh()"> Aligner les axes aux extrémités</label>
- ${c.alignEnds?'<small>Les deux axes extérieurs sont communs aux rangs. Les écarts saisis deviennent des minimums. Le rang incomplet est lissé.</small>':''}
- <label><input type="checkbox" ${c.stagger?'checked':''} onchange="c.stagger=this.checked;refresh()"> Rangs en quinconce</label>
- ${c.stagger?'<small>À un tuyau près, chaque axe du rang court tombe au milieu de deux axes du rang long. Cette règle prime sur l’alignement des extrémités.</small>'+field('offset','Décalage des rangs hors quinconce exact (mm)'):''}
- ${!c.alignEnds&&c.mode===modes[2]&&pipes.length%2?`<label><input type="checkbox" ${c.smooth?'checked':''} onchange="c.smooth=this.checked;render()"> Lisser le rang incomplet côté ut♯</label>`:''}
- </details>
- <details class="subgroup" name="rowSettings" id="rowDetails" ${open?'open':''}><summary>Régler chaque rang</summary>
- <div class="grid"><label>Rangs<input id="ranks" type="number" min="1" max="${slots()}" value="${c.count.length}" onchange="resizeRows(this)"></label><label>Max. par rang<input id="limit" type="number" min="1" max="${MAX_PIPES}" value="${c.limit||''}" placeholder="Libre" onchange="resizeRows(this)"></label></div>
- <small>Depuis l’arrière · capacité / écart en mm</small><div id="rows"></div></details>
- <details class="subgroup" name="rowSettings" id="placementDetails" ${$('placementDetails')?.open?'open':''}><summary>Placement des rangs</summary>
- ${placementControls()}</details></details>
- ${group('03','Espacement libre')}${select('space','Entre les tuyaux',spaces)}
- ${c.space===spaces[2]?field('rate','% de la largeur moyenne'):c.space===spaces[3]?`<button onclick="$('02').open=true;$('rowDetails').open=true;$('rowDetails').scrollIntoView({block:'center'})">Régler chaque rang</button>`:field('gap',c.space===spaces[0]?'Minimum horizontal (mm)':'Écart horizontal (mm)')}
- ${field('vertical','Entre les rangs (mm)')}<small>Les écarts sont mesurés entre les enveloppes. Les marges protègent le corps et le trou.</small></details>
- ${group('04','Zones interdites')}<button onclick="zone(true)">+ Bande</button> <button onclick="zone(false)">+ Rectangle</button>
+ <small id="min"></small><button onclick="fit()">Ajuster au minimum</button>
+ <h4>Zones d’exclusion</h4>
+ <button onclick="zone(true)">+ Bande</button> <button onclick="zone(false)">+ Rectangle</button>
  <small>Les bandes repoussent les rangs vers l’arrière. Zones en miroir sur Ut#.</small>
  ${c.zones.some(z=>!z.band)?`<label><input type="checkbox" ${c.avoid?'checked':''} onchange="c.avoid=this.checked;render()"> Éviter les rectangles en décalant les rangs</label>`:''}
  ${c.zones.map((z,i)=>`<hr><b>${z.band?'Bande':'Rectangle'} ${i+1}</b> <button onclick="c.zones.splice(${i},1);refresh()">Retirer</button><div class="grid">${(z.band?['y','h']:['x','y','w','h']).map(k=>`<label>${({x:'X gauche',y:'Y avant',w:'Largeur',h:'Profondeur'})[k]}<input type="number" step="any" min="0" max="1000000" value="${z[k]}" onchange="updateNumber(this,c.zones[${i}],'${k}')"></label>`).join('')}</div>`).join('')}</details>
+ ${group('02','Schéma d’implantation')}
+ <label>Nombre de rangs<input id="ranks" type="number" min="1" max="${slots()}" value="${c.count.length}" onchange="resizeRows(this)"></label>
+ ${select('order','Sens des rangs',orders)}
+ <label>Ordre des hauteurs<select id="heightSort" onchange="c.sort=Number(this.value);render()">
+ ${['Ordre du catalogue','Décroissant','Croissant'].map((s,i)=>`<option value="${i}" ${c.sort===i?'selected':''}>${s}</option>`).join('')}</select></label>
+ <small>R1 se situe à l’arrière. Le tri détermine les groupes de notes avant leur disposition dans chaque rang.</small>
+ </details>
+ ${group('03','Répartition')}
+ <label>Maximum par rang<input id="limit" type="number" min="1" max="${MAX_PIPES}" value="${c.limit||''}" placeholder="Libre" onchange="resizeRows(this)"></label>
+ <div class="row heading"><small>Rang</small><small>Places</small><small>Écart mm</small></div>
+ <div id="rows"></div><small id="totalSlots"></small>
+ <h4>Répartir dans les rangs</h4>
+ <div class="presets">${['Écarts égaux','Depuis le centre','Quinconce'].map((name,i)=>`<button aria-pressed="${c.stagger?i===2:!c.alignEnds&&[spaces[0],spaces[4]][i]===c.space}" onclick="preset(${i})">${name}</button>`).join('')}</div>
+ <small>Ces trois choix gardent les effectifs. Depuis le centre augmente progressivement les écarts vers les bords.</small>
+ ${select('space','Espacement horizontal',spaces)}
+ ${c.space===spaces[2]?field('rate','% de la largeur moyenne'):c.space===spaces[3]?'':field('gap',c.space===spaces[1]?'Écart horizontal (mm)':'Minimum horizontal (mm)')}
+ ${field('vertical','Entre les rangs (mm)')}
+ <h4>Recalculer les effectifs</h4>
+ ${select('priority','Priorité',priorities)}
+ <small>${['Le nombre de rangs peut varier.','Le nombre de rangs est conservé.','Les effectifs saisis servent de cibles.'][priorities.indexOf(c.priority)]}</small>
+ <button id="optimize" class="main" onclick="autoLayout()">Répartir automatiquement</button><small id="feedback" role="status"></small>
+ </details>
+ ${group('04','Réglages fins')}
+ <label>Rang à ajuster<select id="fineRow" onchange="selectedRow=+this.value;fineControls();render()">${rowOptions()}</select></label>
+ <div id="fineControls"></div>
+ <details class="subgroup" id="general" ${$('general')?.open?'open':''}><summary>Options générales</summary>
+ <label><input type="checkbox" id="alignEnds" ${c.alignEnds?'checked':''} onchange="c.alignEnds=this.checked;refresh()"> Aligner les extrémités</label>
+ <label><input type="checkbox" ${c.stagger?'checked':''} onchange="c.stagger=this.checked;refresh()"> Quinconce automatique</label>
+ ${c.stagger?field('offset','Décalage hors quinconce exact (mm)'):''}
+ ${c.mode===modes[2]?`<label><input type="checkbox" ${c.smooth?'checked':''} onchange="c.smooth=this.checked;render()"> Lisser le rang incomplet</label>`:''}
+ </details>
+ <details class="subgroup" id="placementDetails" ${$('placementDetails')?.open?'open':''}><summary>Positions et liaisons avancées</summary>
+ <div id="manualRules">${placementControls()}</div></details></details>
  `
+ $('04').ontoggle=()=>{
+   if($('04').open)rowSummary()
+   if(view===0&&$('stage').querySelector('svg'))plan()
+ }
  rowInputs()
 }
 function rowInputs(){
+ $('manualRules').innerHTML=placementControls()
+ $('fineRow').innerHTML=rowOptions()
+ fineControls()
  $('rows').innerHTML=c.count.map((n,j)=>`<div class="row">R${j+1}<input type="number" min="1" max="${MAX_PIPES}" value="${n}" onchange="updateNumber(this,c.count,${j})"><input type="number" step="any" min="0" max="1000000" value="${c.gaps[j]}" ${c.space===spaces[3]?'':'disabled'} onchange="updateNumber(this,c.gaps,${j})"></div>`).join('')
 }
 function resizeRows(el){
@@ -908,6 +974,10 @@ function resizeRows(el){
      c.count.fill(c.limit)
    }else resetRows(+el.value)
  }
+ // Un rang supprimé ne doit plus imposer une liaison sur les rangs restants.
+ c.links=c.links.filter(([r,ref])=>Math.max(r,ref)<=c.count.length)
+ c.positions=c.positions.filter(([r])=>r<=c.count.length)
+ for(const r in c.fine)if(+r>c.count.length)delete c.fine[r]
  $('ranks').value=c.count.length
  $('limit').value=c.limit||''
  rowInputs()
@@ -916,6 +986,8 @@ function resizeRows(el){
 function updateNumber(el,obj,key){
  if(!el.validity.valid||!el.value){el.value=obj[key];return}
  obj[key]=+el.value
+ if(obj===c.count)$('fineRow').innerHTML=rowOptions()
+ if(key==='D')fineControls()
  render()
 }
 function change(el,k){
@@ -923,8 +995,8 @@ function change(el,k){
  const was=c.mode===modes[2]
  c[k]=el.value
  if(was!==(c.mode===modes[2])){
-   const previous={count:c.count,gaps:c.gaps,W:c.W,D:c.D,limit:c.limit,positions:c.positions,accepted:c.accepted,moves:c.moves,links:c.links}
-   c.positions=[];c.accepted=[];c.moves=[];c.links=[]
+   const previous={count:c.count,gaps:c.gaps,W:c.W,D:c.D,limit:c.limit,fine:c.fine,stretch:c.stretch,positions:c.positions,accepted:c.accepted,moves:c.moves,links:c.links}
+   c.fine={};c.stretch=100;c.positions=[];c.accepted=[];c.moves=[];c.links=[]
    if(otherConfig)Object.assign(c,otherConfig)
    else{
      c.count=c.count.map(n=>was?Math.min(MAX_PIPES,2*n):Math.ceil(n/2))
@@ -943,26 +1015,28 @@ function autoLayout(){
    return
  }
  c=result
- refresh($('rowDetails').open)
+ refresh()
  $('feedback').className='success'
  $('feedback').textContent=c.count.length+(c.count.length===1?' rang':' rangs')+(model.per===2?' côté ut':'')+' · '+c.count.join(' / ')+(model.gaps.length?' · Écarts de '+fmt(Math.min(...model.gaps))+' à '+fmt(Math.max(...model.gaps))+' mm':'')
 }
 function fit(){c.W=Math.max(1,model.minW);c.D=Math.max(1,layout(pipes,c).minD);refresh()}
-function refresh(open){controls(open);zoom=1;pan=[0,0];render()}
+function refresh(){controls();zoom=1;pan=[0,0];render()}
 matchMedia('(max-width:850px)').addEventListener('change',()=>mobilePanel(false))
 function mobilePanel(settings){
  document.querySelector('main').classList.toggle('settings',settings)
  document.querySelectorAll('.mobileOnly button').forEach((b,i)=>b.classList.toggle('active',i===+settings))
- if(!settings){
+ if(settings)rowSummary()
+ else{
    render()
    if(document.querySelector('.mobileOnly').offsetHeight&&window.scrollY>document.querySelector('header').offsetHeight)document.querySelector('.mobileOnly').scrollIntoView()
  }
 }
 function render(){
- recordChange()
+ if(!sliding)recordChange()
  markVariant()
  cleanup();cleanup=()=>{}
  model=layout(pipes,c)
+ rowSummary()
  const review=model.issues.length?`<button onclick="reviewConflicts()">Examiner les conflits (${model.issues.length})</button>`:''
  $('reviewControls').innerHTML=review
  $('min').textContent='Minimum avant ajustements · '+model.minW+' × '+model.minD+' mm'
@@ -996,7 +1070,7 @@ function plan(){
  }
  for(const p of model.points.filter(p=>p.b===b)){
  const x=p.x,y=D-p.y,w=Math.max(p.largeur,p.bouchon),d=Math.max(p.profondeur,p.bouchon),wood=p.matiere==='Bois'
- const col=model.bad.has(p.id)?'#d02f28':model.warn.has(p.id)?'#ed8300':showInfo&&p.id===sel?'#096e68':p.fixed?'#8655ad':wood?'#ae6a31':'#527790'
+ const col=model.bad.has(p.id)?'#d02f28':model.warn.has(p.id)?'#ed8300':showInfo&&p.id===sel?'#096e68':p.fixed?'#8655ad':$('04').open&&p.r===selectedRow?'#087467':wood?'#ae6a31':'#527790'
  svg+=`<g data-id="${p.id}" stroke="${col}" stroke-width="${u}" fill="${col}" fill-opacity="${showInfo&&p.id===sel?.46:.18}"><title>${p.note} · X ${fmt(x)} · Y ${fmt(p.y)} mm</title>
  ${drawBodies?`<rect x="${x+p.dx-w/2}" y="${y-p.dy-d/2}" width="${w}" height="${d}" rx="${wood?1:w/2}"/>`:''}
  <circle cx="${x}" cy="${y}" r="${p.percage/2}" fill="#fff" fill-opacity="1"/><path d="M${x-4*u} ${y}h${8*u}M${x} ${y-4*u}v${8*u}" stroke-width="${1.4*u}"/>
@@ -1088,6 +1162,93 @@ function printPlan(){
  window.addEventListener('afterprint',render,{once:true});window.print()
 }
 
+// Les réglages absents héritent des règles générales, y compris les anciens projets.
+let selectedRow=1
+function rowOptions(){
+ selectedRow=Math.min(selectedRow,c.count.length)
+ return c.count.map((n,i)=>`<option value="${i+1}" ${selectedRow===i+1?'selected':''}>R${i+1} · ${n} places</option>`).join('')
+}
+function preset(i){
+ c.space=i===1?spaces[4]:spaces[0]
+ c.stagger=i===2
+ c.alignEnds=false
+ refresh()
+ $('feedback').className='success'
+ $('feedback').textContent='Effectifs conservés. Les ajustements individuels restent prioritaires.'
+}
+function fineControls(){
+ const r=selectedRow,entry=c.fine[r]||{}
+ const mode=(key,label)=>`<label>${label}<select onchange="fineValue('${key}',+this.value)">
+ ${['Selon la répartition','Actif','Inactif'].map((text,i)=>`<option value="${i}" ${(entry[key]||0)===i?'selected':''}>${text}</option>`).join('')}</select></label>`
+ const slider=(key,title,value,min,max,step)=>`<label>${title}<div class="slider"><input aria-label="${title}" id="range-${key}" type="range" min="${min}" max="${max}" step="${step}" value="${value}" oninput="slide(this,'${key}')" onchange="finishSlide()" onpointercancel="finishSlide()"><input id="number-${key}" type="number" min="${min}" max="${max}" step="any" value="${value}" oninput="slide(this,'${key}')" onchange="finishSlide()" onblur="finishSlide();if(!this.value||!this.validity.valid)this.value=$('range-${key}').value"></div></label>`
+ const ref=c.links.find(a=>a[0]===r)
+ const pos=c.positions.filter(a=>a[0]===r)
+ $('fineControls').innerHTML=`
+ <div id="previewRow"></div><div id="rowReadout"></div>
+ ${slider('dy','Décalage Y (mm)',entry.dy||0,-c.D,c.D,1)}
+ ${slider('scale','Largeur du rang (%)',entry.scale||100,25,175,1)}
+ ${mode('align','Aligner les axes aux extrémités')}
+ <label>Quinconce sur<select id="fineReference" onchange="fineReference(+this.value)">
+ <option value="0">Répartition générale</option>
+ <option value="-1" ${entry.noStagger&&!ref?'selected':''}>Sans quinconce</option>
+ ${c.count.map((_,j)=>j+1===r?'':`<option value="${j+1}" ${ref?.[1]===j+1&&ref[2]?'selected':''}>Rang ${j+1}</option>`).join('')}
+ ${ref&&!ref[2]?'<option selected disabled>Axes de R'+ref[1]+'</option>':''}</select></label>
+ ${c.mode===modes[2]?mode('smooth','Lisser le rang incomplet côté ut♯'):''}
+ <small>Une liaison prime sur les extrémités. Le réglage de largeur agit ensuite autour du centre. Les tuyaux fixés ne bougent pas.</small>
+ ${pos.length?'<small class="warn">Position manuelle existante. Y s’ajoute à cette position.</small>':''}
+ <button onclick="clearFine()">Réinitialiser R${r}</button>
+ <h4>Tous les rangs</h4>
+ ${slider('stretch','Largeur globale (%)',c.stretch,25,175,1)}
+ <button onclick="fineValue('stretch',100);fineControls();rowSummary()">Largeur à 100 %</button>`
+ rowSummary()
+}
+function rowSummary(){
+ if(!model||!$('rowReadout'))return
+ if(matchMedia('(max-width:850px)').matches)$('previewRow').innerHTML=miniature({c,m:model},c.W*model.per+40*(model.per-1),c.D,selectedRow)
+ const values=model.points.filter(p=>p.r===selectedRow)
+ const axis=[...new Set(values.map(p=>fmt(p.rowY??p.y)))]
+ $('rowReadout').textContent=axis.length?'Y depuis l’avant · '+axis.join(' / ')+' mm':'Rang vide'
+ $('totalSlots').textContent=c.count.reduce((a,b)=>a+b,0)+' places pour '+slots()+(model.per===2?' axes côté ut':' tuyaux')
+}
+function fineValue(k,v){
+ if(k==='stretch')c.stretch=v
+ else{
+   const a=c.fine[selectedRow]??={}
+   if(v===(k==='scale'?100:0))delete a[k]
+   else a[k]=v
+   if(!Object.keys(a).length)delete c.fine[selectedRow]
+ }
+ render()
+}
+let sliding=false
+function slide(input,k){
+ if(!input.value||!input.validity.valid)return
+ sliding=true
+ $((input.type==='range'?'number-':'range-')+k).value=input.value
+ fineValue(k,+input.value)
+}
+function finishSlide(){
+ if(sliding){sliding=false;recordChange();markVariant()}
+}
+function fineReference(ref){
+ const links=c.links.filter(a=>a[0]!==selectedRow)
+ if(ref>0)links.push([selectedRow,ref,1,0,0])
+ const issue=layout(pipes,{...c,links}).errors.find(t=>/circulaires|absent|trop court|doit avoir/.test(t))
+ if(issue)alert(issue)
+ else{
+   c.links=links
+   fineValue('noStagger',ref===-1?1:0)
+   $('manualRules').innerHTML=placementControls()
+ }
+ fineControls()
+}
+function clearFine(){
+ delete c.fine[selectedRow]
+ c.positions=c.positions.filter(a=>a[0]!==selectedRow)
+ c.links=c.links.filter(a=>a[0]!==selectedRow)
+ refresh()
+}
+
 const defaultName='Flûte à cheminée',baseCSV=csv(parse(raw)),library=new Map([[defaultName,baseCSV]])
 const storageKey='organizator.catalogues.v1'
 let catalogName=defaultName
@@ -1117,6 +1278,7 @@ function remember(name,data,persist=true){
  return unique
 }
 function activate(name,list){
+ work=null;c.fine={};c.stretch=100
  otherConfig=null;c.positions=[];c.accepted=[];c.moves=[];c.links=[]
  if(pipes.length!==list.length){
    pipes=list;otherConfig=null;c.limit=0;resetRows(c.count.length)
@@ -1146,7 +1308,19 @@ function validated(q){
  if(!rows(links,5)||!rows(moves,3)||links.some(a=>!positive(a[1])||![0,1].includes(a[2])||!Number.isInteger(a[4])||Math.abs(a[4])>128))throw Error('Placement invalide')
  const positions=q.positions??[],accepted=q.accepted??[]
  if(!Array.isArray(positions)||positions.length>2*MAX_PIPES||!positions.every(a=>Array.isArray(a)&&a.length===4&&positive(a[0])&&[0,1].includes(a[1])&&Number.isFinite(a[2])&&(a[3]===null||Number.isFinite(a[3])))||!Array.isArray(accepted)||!accepted.every(k=>typeof k==='string'))throw Error('Positions ou dérogations invalides')
- return {positions,accepted,links,moves,alignEnds:!!q.alignEnds,stagger:!!q.stagger,offset:q.offset??15,smooth:!!q.smooth,sort:+!!q.sort,zones:q.zones.map(({band,x,y,w,h})=>({band,x,y,w,h})),W:q.W,D:q.D,
+ const fine={},stretch=q.stretch??100
+ const percent=v=>valid(v,25)&&v<=175
+ if(!percent(stretch))throw Error('Largeur invalide')
+ for(const [r,a] of Object.entries(q.fine??{})){
+   if(!positive(+r)||String(+r)!==r||!a||typeof a!=='object')throw Error('Rang invalide')
+   const out={}
+   for(const [k,v] of Object.entries(a)){
+     if(!(k==='dy'?Number.isFinite(v)&&Math.abs(v)<=1000000:k==='scale'?percent(v):k==='noStagger'?v===1:['align','smooth'].includes(k)&&[1,2].includes(v)))throw Error('Ajustement invalide')
+     out[k]=v
+   }
+   fine[r]=out
+ }
+ return {fine,stretch,positions,accepted,links,moves,alignEnds:!!q.alignEnds,stagger:!!q.stagger,offset:q.offset??15,smooth:!!q.smooth,sort:q.sort===2?2:+!!q.sort,zones:q.zones.map(({band,x,y,w,h})=>({band,x,y,w,h})),W:q.W,D:q.D,
    mx:q.mx,my:q.my,vertical:q.vertical,gap:q.gap,rate:q.rate,mode:q.mode,order:q.order,space:q.space,
    priority:priorities.includes(q.priority)?q.priority:priorities[0],limit:q.limit||0,avoid:!!q.avoid,count:q.count,gaps:q.gaps}
 }
@@ -1157,7 +1331,7 @@ function applyProject(p){
  const next=validated(p.c),list=parse(p.data??baseCSV)
  const name=typeof p.name==='string'?p.name.replace(/[\/\\]/g,'-').trim().slice(0,120):''
  catalogName=name||defaultName
- otherConfig=null;c=next;pipes=list;sel=1
+ work=null;otherConfig=null;c=next;pipes=list;sel=1
  refresh()
 }
 function save(){download('Pipe-Organizator.json',JSON.stringify(project()),'application/json')}
@@ -1183,13 +1357,13 @@ let current=null,restoring=false
 function recordChange(){
  const p=project()
  const key=JSON.stringify([p.c,p.name,p.data])
- if(current?.key===key)return
+ if(current?.key===key){current.work=work;return}
  if(current&&!restoring){
    past.push(current)
    if(past.length>100)past.shift()
    future.length=0
  }
- current={key,p,other:structuredClone(otherConfig)}
+ current={key,p,other:structuredClone(otherConfig),work}
  $('undo').disabled=!past.length
  $('redo').disabled=!future.length
  $('feedback').textContent=''
@@ -1198,16 +1372,16 @@ function recordChange(){
 }
 function travel(direction){
  const focused=$('panel').contains(document.activeElement)?document.activeElement.id:''
- const open=$('rowDetails').open
  const from=direction<0?past:future,to=direction<0?future:past
  if(!from.length)return
  const state=from.pop()
  to.push(current)
  restoring=true
  try{
+   work=teamRole||!state.work?.revision?state.work:null
    otherConfig=structuredClone(state.other);c=structuredClone(state.p.c)
    catalogName=state.p.name;pipes=parse(state.p.data)
-   refresh(open)
+   refresh()
    if(focused)$(focused)?.focus({preventScroll:true})
  }finally{restoring=false}
 }
@@ -1243,7 +1417,7 @@ async function transform(bytes,stream){
 }
 // Ordre stable des champs du format o2. Les valeurs omises reprennent
 // les réglages initiaux de cette version.
-const shareFields='W D mx my vertical gap rate count gaps mode order space priority sort limit avoid zones stagger offset smooth alignEnds links moves positions accepted'.split(' ')
+const shareFields='W D mx my vertical gap rate count gaps mode order space priority sort limit avoid zones stagger offset smooth alignEnds links moves positions accepted fine stretch'.split(' ')
 const choices={mode:modes,order:orders,space:spaces,priority:priorities}
 async function encodeProject(p){
  const delta=[]
@@ -1343,7 +1517,16 @@ async function loadHash(){
  try{
    const source=location.hash
    const p=await decodeProject(source)
-   if(location.hash===source){applyProject(p);openedLink={key:current.key,hash:source};markVariant()}
+   if(location.hash===source){
+     applyProject(p)
+     openedLink={key:current.key,hash:source}
+     const line=$('variantsData').textContent.split(/\r?\n/).find(row=>row.endsWith(source))
+     if(line){
+       const [id,name]=line.split(';')
+       current.work=work={id,name,url:location.href}
+     }
+     markVariant()
+   }
  }catch{
    if(!current)refresh()
    $('feedback').className='fail';$('feedback').textContent='Lien invalide. Configuration reçue ignorée.'
@@ -1373,13 +1556,13 @@ async function readVariants(text){
    return {id,name,note,status,date,url,project,c,m,pipes}
  }))
 }
-function miniature({c,m},width,height){
+function miniature({c,m},width,height,highlight){
  const span=c.W*m.per+40*(m.per-1)
  const shapes=m.points.map(p=>{
    const x=p.x+p.dx+p.b*(c.W+40),y=c.D-p.y-p.dy
    const w=Math.max(p.largeur,p.bouchon),d=Math.max(p.profondeur,p.bouchon)
    const wood=p.matiere==='Bois'
-   return `<rect x="${x-w/2}" y="${y-d/2}" width="${w}" height="${d}" rx="${wood?0:w/2}" fill="${m.bad.has(p.id)?'#c94433':m.warn.has(p.id)?'#ed8300':wood?'#bc7946':'#507c90'}"/>`
+   return `<rect x="${x-w/2}" y="${y-d/2}" width="${w}" height="${d}" rx="${wood?0:w/2}" fill="${m.bad.has(p.id)?'#c94433':m.warn.has(p.id)?'#ed8300':highlight===p.r?'#087467':wood?'#bc7946':'#507c90'}"/>`
  })
  const boards=Array.from({length:m.per},(_,b)=>`<rect x="${b*(c.W+40)}" width="${c.W}" height="${c.D}" fill="#fffdf7" stroke="#799097" stroke-width="4"/>`)
  return `<svg viewBox="${(span-width)/2-20} ${(c.D-height)/2-20} ${width+40} ${height+40}">${boards.join('')}${shapes.join('')}</svg>`
@@ -1397,13 +1580,14 @@ function openVariant(id){
  const v=variants.find(v=>v.id===id)
  view=0;showInfo=false
  applyProject(v.project)
+ current.work=work=v
  openedLink={key:current.key,hash:new URL(v.url).hash}
  markVariant()
  address()
  $('stage').scrollTop=0
 }
 function drawVariants(message=''){
- const list=variants.filter(v=>!comparison||chosen.has(v.id))
+ const list=variants.filter(v=>!v.broken&&(!comparison||chosen.has(v.id)))
  const width=Math.max(...list.map(v=>v.c.W*v.m.per+40*(v.m.per-1))),height=Math.max(...list.map(v=>v.c.D))
  const metrics=list.map(features)
  const table=comparison?`<div class="scroll"><table><thead><tr><th>Par sommier</th>${list.map(v=>'<th>'+v.id+'</th>').join('')}</tr></thead><tbody>${Object.keys(metrics[0]).map(k=>'<tr><td>'+k+'</td>'+metrics.map(f=>'<td>'+escapeText(f[k])+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`:''
@@ -1411,12 +1595,13 @@ function drawVariants(message=''){
  <button class="main" id="compare" ${chosen.size<2?'disabled':''} onclick="comparison=!comparison;drawVariants()">${comparison?'Toutes les variantes':'Comparer la sélection'}</button>
  <button onclick="variantsView()">Actualiser</button><small id="selection"></small></div>
  <small>${escapeText(message||'Plans à la même échelle · Cocher au moins deux variantes pour les comparer.')}</small>
+ ${variants.filter(v=>v.broken).map(v=>`<button onclick="teamDialog('${v.id}')">${escapeText(v.name)} · Plan illisible, ouvrir le journal</button>`).join('')}
  ${table}<div class="cards">${list.map((v,i)=>`<div class="variant">
  <label><input type="checkbox" ${comparison?'hidden':''} ${chosen.has(v.id)?'checked':''} onchange="selectVariant('${v.id}',this.checked)"><strong>${v.id}</strong> ${escapeText(v.name)}</label>
  ${miniature(v,width,height)}
  <b>${metrics[i]['Sommier (mm)']} mm · ${v.m.rows.length} rangs · ${escapeText(v.status)}</b>
  <small>${escapeText(metrics[i]['Contrôle'])} · ${escapeText(v.date)}</small>
- <p>${escapeText(v.note)}</p><div class="line"><button class="main" onclick="openVariant('${v.id}')">Ouvrir</button><button onclick="copyVariant('${v.id}',this)">Copier le lien</button></div></div>`).join('')}</div></div>`
+ <p>${escapeText(v.note)}</p><div class="line"><button class="main" onclick="openVariant('${v.id}')">Ouvrir</button><button onclick="copyVariant('${v.id}',this)">Copier le lien</button><button onclick="teamDialog('${v.id}')">Bloc-notes</button></div></div>`).join('')}</div></div>`
  selectVariant()
 }
 function selectVariant(id,checked){
@@ -1425,7 +1610,7 @@ function selectVariant(id,checked){
  $('selection').textContent=chosen.size+' / '+variants.length+' sélectionnées'
 }
 async function copyVariant(id,button){
- const url=variants.find(v=>v.id===id).url
+ const url=location.href.split('#')[0]+new URL(variants.find(v=>v.id===id).url).hash
  try{await navigator.clipboard.writeText(url);button.textContent='Copié'}
  catch{prompt('Copier le lien',url)}
 }
@@ -1441,19 +1626,24 @@ async function variantsView(){
    data=await readVariants(await response.text())
  }catch{
    message='Bibliothèque distante indisponible · Copie intégrée'
-   data=variants.length?variants:await readVariants($('variantsData').textContent)
+   data=await readVariants($('variantsData').textContent)
+ }
+ if(teamRole){
+   try{data=(await teamVariants()).concat(data)}
+   catch(e){message='Atelier · '+e.message}
  }
  if(request!==libraryRequest||view!==4)return
  variants=data
- chosen=new Set(variants.filter(v=>chosen.has(v.id)).map(v=>v.id))
+ chosen=new Set(variants.filter(v=>!v.broken&&chosen.has(v.id)).map(v=>v.id))
  comparison=false
  drawVariants(message)
 }
 
 // Identifier le lien d’origine sans modifier son fragment ni le CSV actif.
 function activeVariant(){
+ if(work)return work.id+' · '+work.name+(work.url?.endsWith(openedLink?.hash)&&openedLink?.key===current.key?'':' · en cours')
  if(!openedLink||openedLink.key!==current.key)return ''
- const match=variants.find(v=>v.url.endsWith(openedLink.hash))
+ const match=variants.find(v=>v.url?.endsWith(openedLink.hash))
  if(match)return match.id+' · '+match.name
  const row=$('variantsData').textContent.split(/\r?\n/).find(line=>line.endsWith(openedLink.hash))
  if(!row)return ''
@@ -1465,6 +1655,181 @@ function markVariant(){
  $('variantName').textContent=label
  $('variantName').hidden=!label||view===4
  document.title='Pipe-Organizator · '+(label||catalogName)
+}
+
+// Le navigateur garde le pseudonyme. Le serveur lit la session dans un cookie HttpOnly.
+let teamRole=null,author='',work=null
+const roleLabel=()=>teamRole==='admin'?'Admin':'Rédacteur'
+async function teamRequest(path,body){
+ if(location.protocol==='file:')throw Error('Ouvrir la prévisualisation privée pour accéder à l’atelier.')
+ const res=await fetch('./api/'+path,{cache:'no-store',signal:AbortSignal.timeout(15000),
+   ...body&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}})
+ const data=await res.json().catch(()=>null)
+ if(!data)throw Error('Atelier indisponible sur cet hébergement.')
+ if(res.status===401&&teamRole)setRole(null)
+ if(!res.ok)throw Error(data.message)
+ return data
+}
+function setRole(role){
+ teamRole=role
+ $('team').textContent=role?'Atelier · '+roleLabel():'Atelier'
+ if(!role){
+   if(work?.revision)work=null
+   for(const state of [...past,...future,current])if(state?.work?.revision)state.work=null
+   variants=variants.filter(v=>!v.revision)
+   chosen.clear();comparison=false
+   if(view===4)variantsView()
+ }
+}
+async function startTeam(){
+ try{author=localStorage.getItem('pipe-author')||''}catch{}
+ if(location.protocol==='file:'||location.hostname.endsWith('.github.io'))return
+ try{
+   const {role}=await teamRequest('session')
+   setRole(role)
+   if(role&&view===4)variantsView()
+ }catch{}
+}
+function teamAction(button,action){
+ const error=$('teamError')
+ button.disabled=true
+ error.className='fail'
+ error.textContent=''
+ Promise.resolve().then(action).catch(e=>{error.textContent=e.message}).finally(()=>button.disabled=false)
+}
+function rememberAuthor(){
+ author=$('author').value.trim()
+ if(!author)throw Error('Indiquer un prénom ou un pseudonyme.')
+ try{localStorage.setItem('pipe-author',author)}catch{}
+ return author
+}
+function teamDialog(id){
+ if(location.protocol==='file:'||location.hostname.endsWith('.github.io')){
+   modal('<h2>Atelier partagé</h2><p>Ouvre la prévisualisation privée pour enregistrer et commenter des variantes en équipe. Ici, tu peux conserver un fichier JSON ou copier le lien du plan.</p>')
+   return
+ }
+ const v=id?variants.find(v=>v.id===id):work
+ const login=!teamRole
+ const editing=!id&&v?.revision
+ const label=v?escapeText(v.name+' · '+v.id):'Plan actuel'
+ modal(`<div class="workspace">
+ <h2>${login?'Atelier partagé':id?'Bloc-notes':'Mon atelier'}</h2>
+ ${login?'<p>Utilisez le code de l’équipe ou votre code personnel. La session dure 30 jours sur ce navigateur.</p>':
+ `<div class="line"><strong>${roleLabel()}</strong><i></i><button id="leave">Déconnexion</button></div>`}
+ <form id="member">
+ <label>Signature<input id="author" maxlength="60" required autocomplete="nickname" placeholder="Prénom ou pseudonyme"></label>
+ ${login?'<label>Code d’accès<input id="access" type="password" maxlength="150" required autocomplete="current-password"></label><button class="main">Se connecter</button>':''}
+ </form>
+ <small id="teamError" role="alert" class="fail"></small>
+ ${!login&&!id?`<h4>Enregistrer le plan actuel</h4>
+ <form id="savePlan"><label>Nom de la configuration<input id="workTitle" required maxlength="100"></label>
+ ${editing?`<button class="main" value="update">Mettre à jour la v${v.revision}</button>`:''}
+ <button class="${editing?'':'main'}" value="copy">${editing?'Créer une copie':'Créer une variante'}</button></form>
+ <small>Les variantes enregistrées se retrouvent dans l’onglet Variantes. Chaque copie a son propre bloc-notes.</small>`:''}
+ ${!login&&v?`<h4>Bloc-notes · ${label}</h4>
+ <form id="newNote"><label>Commentaire<textarea id="body" rows="3" maxlength="4000" required></textarea></label>
+ <button class="main">Ajouter une note</button></form>
+ <div id="entries" aria-live="polite">Chargement…</div>
+ ${v.revision&&teamRole==='admin'?'<button class="fail" id="removeWork">Supprimer cette variante</button>':''}`:''}
+ </div>`)
+ $('author').value=author
+ $('member').onsubmit=e=>{
+   e.preventDefault()
+   if(!login)return
+   teamAction(e.submitter,async()=>{
+     rememberAuthor()
+     const result=await teamRequest('login',{code:$('access').value.trim()})
+     setRole(result.role)
+     teamDialog(id)
+     if(view===4)variantsView()
+   })
+ }
+ if(login)return
+ $('leave').onclick=e=>teamAction(e.target,async()=>{
+   await teamRequest('logout',{})
+   setRole(null);$('modal').close();markVariant()
+ })
+ if(!id){
+   $('workTitle').value=v?.name||''
+   $('savePlan').onsubmit=e=>{
+     e.preventDefault()
+     teamAction(e.submitter,async()=>{
+       const title=$('workTitle').value.trim(),signature=rememberAuthor()
+       const fragment=await encodeProject(project())
+       const saved=await teamRequest('save',{title,author:signature,fragment,
+         ...editing&&e.submitter.value==='update'&&{id:v.id,revision:v.revision}})
+       current.work=work={...saved,name:title,url:location.href.split('#')[0]+fragment}
+       openedLink={key:current.key,hash:fragment}
+       markVariant();scheduleURL()
+       teamDialog()
+       $('teamError').className='success'
+       $('teamError').textContent='Variante enregistrée · v'+saved.revision
+       if(view===4)variantsView()
+     })
+   }
+ }
+ if(!v)return
+ const entries=$('entries')
+ async function reload(){
+   const list=await teamRequest('journal/'+v.id)
+   entries.innerHTML=list.map((item,i)=>`<section>
+     <small><b>${escapeText(item.author)}</b> · ${new Date(item.created).toLocaleString('fr-FR')}</small>
+     <p>${item.kind==='revision'?'Plan enregistré · ':''}${escapeText(item.body)}</p>
+     ${item.kind==='revision'?`<button data-restore="${i}">Ouvrir cette version</button>`:
+       teamRole==='admin'?`<button class="fail" data-remove="${item.id}">Supprimer la note</button>`:''}
+     </section>`).join('')||'<small>Aucune note pour le moment.</small>'
+   entries.onclick=e=>{
+     const {restore,remove}=e.target.dataset
+     if(restore!==undefined)teamAction(e.target,async()=>{
+       const item=list[+restore]
+       const project=await decodeProject(item.fragment)
+       applyProject(project);current.work=work=v;view=0
+       $('modal').close();mobilePanel(false)
+     })
+     if(remove&&confirm('Supprimer cette note ?'))teamAction(e.target,async()=>{
+       await teamRequest('delete-note',{id:v.id,note:+remove})
+       await reload()
+     })
+   }
+ }
+ reload().catch(e=>entries.textContent=e.message)
+ $('newNote').onsubmit=e=>{
+   e.preventDefault()
+   teamAction(e.submitter,async()=>{
+     await teamRequest('note',{author:rememberAuthor(),body:$('body').value,id:v.id})
+     $('body').value=''
+     await reload()
+   })
+ }
+ if($('removeWork'))$('removeWork').onclick=e=>{
+   if(!confirm('Supprimer « '+v.name+' », ses versions et ses notes ?'))return
+   teamAction(e.target,async()=>{
+     await teamRequest('delete-work',{id:v.id})
+     if(work?.id===v.id)work=null
+     for(const state of [...past,...future,current])if(state?.work?.id===v.id)state.work=null
+     variants=variants.filter(a=>a.id!==v.id)
+     $('modal').close()
+     if(view===4)variantsView()
+     else markVariant()
+   })
+ }
+}
+async function teamVariants(){
+ const list=await teamRequest('works')
+ const out=[]
+ for(const w of list){
+   try{
+     const project=await decodeProject(w.fragment)
+     const c=validated(project.c),pipes=parse(project.data??baseCSV)
+     out.push({id:w.id,name:w.title,note:'Par '+w.author,status:'Atelier · v'+w.revision,
+       revision:w.revision,date:new Date(w.edited).toLocaleString('fr-FR'),
+       url:location.href.split('#')[0]+w.fragment,project,c,pipes,m:layout(pipes,c)})
+   }catch{
+     // Une version illisible doit encore pouvoir être restaurée dans son journal.
+     out.push({id:w.id,name:w.title,revision:w.revision,broken:true})
+   }
+ }
+ return out
 }
 
 function scene3d(){
@@ -1558,4 +1923,4 @@ function scene3d(){
  cleanup=()=>{stage.classList.remove('large');observer.disconnect();scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});sun.shadow.dispose();env.dispose();texture.dispose();renderer.dispose();renderer.forceContextLoss()}
 }
 
-startApp()</script></html>
+startApp().then(startTeam)</script></html>

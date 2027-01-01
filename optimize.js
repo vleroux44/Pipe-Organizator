@@ -72,7 +72,7 @@ function optimizeRows(pipes,config){
          const n=end-start
          if(sums[end]-sums[start]>usable+EPS)break
          if(sums[start]>usable*r+EPS)continue
-         const key=[start,end,c.space===spaces[3]?c.gaps[r]??c.gap:0,c.stagger||c.order===orders[2]?r%2:0].join('/')
+         const key=[start,end,JSON.stringify(c.fine?.[r+1]),c.space===spaces[3]?c.gaps[r]??c.gap:0,c.stagger||c.order===orders[2]?r%2:0].join('/')
          let shape=cache.get(key)
          if(!shape){
            const {slack,depth,blocks}=rowShape(groups.slice(start,end),r,c)

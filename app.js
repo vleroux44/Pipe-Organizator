@@ -16,7 +16,7 @@ function parse(txt){
   return p
  })
 }
-let otherConfig=null,pipes=parse(raw),c={positions:[],accepted:[],links:[],moves:[],alignEnds:false,stagger:false,offset:15,smooth:false,sort:0,zones:[],W:900,D:450,mx:25,my:20,vertical:20,gap:12,rate:25,mode:modes[0],order:orders[0],space:spaces[0],priority:priorities[0],limit:0,avoid:false,count:[10,11,13,17,22],gaps:[12,12,12,12,12]},model,sel=1,view=0,zoom=1,pan=[0,0],drawBodies=true,notes=true,cleanup=()=>{}
+let otherConfig=null,pipes=parse(raw),c={fine:{},stretch:100,positions:[],accepted:[],links:[],moves:[],alignEnds:false,stagger:false,offset:15,smooth:false,sort:0,zones:[],W:900,D:450,mx:25,my:20,vertical:20,gap:12,rate:25,mode:modes[0],order:orders[0],space:spaces[0],priority:priorities[0],limit:0,avoid:false,count:[10,11,13,17,22],gaps:[12,12,12,12,12]},model,sel=1,view=0,zoom=1,pan=[0,0],drawBodies=true,notes=true,cleanup=()=>{}
 const defaults=structuredClone(c)
 let showInfo=false
 function slots(){return Math.ceil(pipes.length/(c.mode===modes[2]?2:1))}
@@ -27,6 +27,7 @@ function resetRows(n){
  c.gaps=c.count.map((_,i)=>c.gaps[i]??c.gap)
 }
 function goHome(){
+ selectedRow=1
  view=0;showInfo=false;moving=false;notes=true;drawBodies=true
  comparison=false;chosen.clear();openedLink=null
  document.querySelector('main').classList.remove('settings')
@@ -38,42 +39,65 @@ function goHome(){
  window.scrollTo(0,0)
  scheduleURL()
 }
-function controls(open=$('rowDetails')?.open){
+function controls(){
  const expanded=$('panel').querySelector('.accordion[open]')?.id
  const group=(id,title)=>`<details class="accordion" name="settings" id="${id}" ${expanded===id?'open':''}><summary><em>${id}</em>${title}</summary>`
  const field=(k,title,min=0,max=1000000)=>`<label>${title}<input id="field-${k}" type="number" step="any" min="${min}" max="${max}" value="${c[k]}" onchange="change(this,'${k}')"></label>`
  const select=(k,title,list)=>`<label>${title}<select id="field-${k}" onchange="change(this,'${k}')">${list.map(s=>'<option '+(s===c[k]?'selected':'')+'>'+s+'</option>').join('')}</select></label>`
- $('panel').innerHTML=`<section class="auto"><h3>Répartition automatique</h3>${select('priority','Priorité',priorities)}
- <small>${['Le nombre de rangs peut varier. Le calcul cherche à répartir le jeu disponible le plus régulièrement possible.','Le calcul conserve le nombre de rangs et optimise leurs effectifs.','Le calcul conserve les rangs et vise les effectifs indiqués dans « Régler chaque rang ».'][priorities.indexOf(c.priority)]}</small>
- <button id="optimize" class="main" onclick="autoLayout()">Répartir automatiquement</button><small id="feedback" role="status"></small><div id="reviewControls"></div></section>
- ${group('01','Sommier · mm')}${select('mode','Répartition',modes)}
+ $('panel').innerHTML=` <div id="reviewControls"></div>
+ ${group('01','Sommiers et contraintes')}
+ ${select('mode','Répartition',modes)}
  <div class="grid">${field('W','Largeur',1)}${field('D','Profondeur',1)}${field('mx','Marges latérales')}${field('my','Avant et arrière')}</div>
- <small id="min"></small><button onclick="fit()">Ajuster au minimum</button></details>
- ${group('02','Implantation')}${select('order','Sens des rangs',orders)}
- <label><input type="checkbox" ${c.sort?'checked':''} onchange="c.sort=+this.checked;render()"> Trier par hauteur décroissante</label>
- <details class="subgroup" name="rowSettings" id="geometryDetails" ${$('geometryDetails')?.open?'open':''}><summary>Géométrie des rangs</summary>
- <label><input type="checkbox" id="alignEnds" ${c.alignEnds?'checked':''} onchange="c.alignEnds=this.checked;refresh()"> Aligner les axes aux extrémités</label>
- ${c.alignEnds?'<small>Les deux axes extérieurs sont communs aux rangs. Les écarts saisis deviennent des minimums. Le rang incomplet est lissé.</small>':''}
- <label><input type="checkbox" ${c.stagger?'checked':''} onchange="c.stagger=this.checked;refresh()"> Rangs en quinconce</label>
- ${c.stagger?'<small>À un tuyau près, chaque axe du rang court tombe au milieu de deux axes du rang long. Cette règle prime sur l’alignement des extrémités.</small>'+field('offset','Décalage des rangs hors quinconce exact (mm)'):''}
- ${!c.alignEnds&&c.mode===modes[2]&&pipes.length%2?`<label><input type="checkbox" ${c.smooth?'checked':''} onchange="c.smooth=this.checked;render()"> Lisser le rang incomplet côté ut♯</label>`:''}
- </details>
- <details class="subgroup" name="rowSettings" id="rowDetails" ${open?'open':''}><summary>Régler chaque rang</summary>
- <div class="grid"><label>Rangs<input id="ranks" type="number" min="1" max="${slots()}" value="${c.count.length}" onchange="resizeRows(this)"></label><label>Max. par rang<input id="limit" type="number" min="1" max="${MAX_PIPES}" value="${c.limit||''}" placeholder="Libre" onchange="resizeRows(this)"></label></div>
- <small>Depuis l’arrière · capacité / écart en mm</small><div id="rows"></div></details>
- <details class="subgroup" name="rowSettings" id="placementDetails" ${$('placementDetails')?.open?'open':''}><summary>Placement des rangs</summary>
- ${placementControls()}</details></details>
- ${group('03','Espacement libre')}${select('space','Entre les tuyaux',spaces)}
- ${c.space===spaces[2]?field('rate','% de la largeur moyenne'):c.space===spaces[3]?`<button onclick="$('02').open=true;$('rowDetails').open=true;$('rowDetails').scrollIntoView({block:'center'})">Régler chaque rang</button>`:field('gap',c.space===spaces[0]?'Minimum horizontal (mm)':'Écart horizontal (mm)')}
- ${field('vertical','Entre les rangs (mm)')}<small>Les écarts sont mesurés entre les enveloppes. Les marges protègent le corps et le trou.</small></details>
- ${group('04','Zones interdites')}<button onclick="zone(true)">+ Bande</button> <button onclick="zone(false)">+ Rectangle</button>
+ <small id="min"></small><button onclick="fit()">Ajuster au minimum</button>
+ <h4>Zones d’exclusion</h4>
+ <button onclick="zone(true)">+ Bande</button> <button onclick="zone(false)">+ Rectangle</button>
  <small>Les bandes repoussent les rangs vers l’arrière. Zones en miroir sur Ut#.</small>
  ${c.zones.some(z=>!z.band)?`<label><input type="checkbox" ${c.avoid?'checked':''} onchange="c.avoid=this.checked;render()"> Éviter les rectangles en décalant les rangs</label>`:''}
  ${c.zones.map((z,i)=>`<hr><b>${z.band?'Bande':'Rectangle'} ${i+1}</b> <button onclick="c.zones.splice(${i},1);refresh()">Retirer</button><div class="grid">${(z.band?['y','h']:['x','y','w','h']).map(k=>`<label>${({x:'X gauche',y:'Y avant',w:'Largeur',h:'Profondeur'})[k]}<input type="number" step="any" min="0" max="1000000" value="${z[k]}" onchange="updateNumber(this,c.zones[${i}],'${k}')"></label>`).join('')}</div>`).join('')}</details>
+ ${group('02','Schéma d’implantation')}
+ <label>Nombre de rangs<input id="ranks" type="number" min="1" max="${slots()}" value="${c.count.length}" onchange="resizeRows(this)"></label>
+ ${select('order','Sens des rangs',orders)}
+ <label>Ordre des hauteurs<select id="heightSort" onchange="c.sort=Number(this.value);render()">
+ ${['Ordre du catalogue','Décroissant','Croissant'].map((s,i)=>`<option value="${i}" ${c.sort===i?'selected':''}>${s}</option>`).join('')}</select></label>
+ <small>R1 se situe à l’arrière. Le tri détermine les groupes de notes avant leur disposition dans chaque rang.</small>
+ </details>
+ ${group('03','Répartition')}
+ <label>Maximum par rang<input id="limit" type="number" min="1" max="${MAX_PIPES}" value="${c.limit||''}" placeholder="Libre" onchange="resizeRows(this)"></label>
+ <div class="row heading"><small>Rang</small><small>Places</small><small>Écart mm</small></div>
+ <div id="rows"></div><small id="totalSlots"></small>
+ <h4>Répartir dans les rangs</h4>
+ <div class="presets">${['Écarts égaux','Depuis le centre','Quinconce'].map((name,i)=>`<button aria-pressed="${c.stagger?i===2:!c.alignEnds&&[spaces[0],spaces[4]][i]===c.space}" onclick="preset(${i})">${name}</button>`).join('')}</div>
+ <small>Ces trois choix gardent les effectifs. Depuis le centre augmente progressivement les écarts vers les bords.</small>
+ ${select('space','Espacement horizontal',spaces)}
+ ${c.space===spaces[2]?field('rate','% de la largeur moyenne'):c.space===spaces[3]?'':field('gap',c.space===spaces[1]?'Écart horizontal (mm)':'Minimum horizontal (mm)')}
+ ${field('vertical','Entre les rangs (mm)')}
+ <h4>Recalculer les effectifs</h4>
+ ${select('priority','Priorité',priorities)}
+ <small>${['Le nombre de rangs peut varier.','Le nombre de rangs est conservé.','Les effectifs saisis servent de cibles.'][priorities.indexOf(c.priority)]}</small>
+ <button id="optimize" class="main" onclick="autoLayout()">Répartir automatiquement</button><small id="feedback" role="status"></small>
+ </details>
+ ${group('04','Réglages fins')}
+ <label>Rang à ajuster<select id="fineRow" onchange="selectedRow=+this.value;fineControls();render()">${rowOptions()}</select></label>
+ <div id="fineControls"></div>
+ <details class="subgroup" id="general" ${$('general')?.open?'open':''}><summary>Options générales</summary>
+ <label><input type="checkbox" id="alignEnds" ${c.alignEnds?'checked':''} onchange="c.alignEnds=this.checked;refresh()"> Aligner les extrémités</label>
+ <label><input type="checkbox" ${c.stagger?'checked':''} onchange="c.stagger=this.checked;refresh()"> Quinconce automatique</label>
+ ${c.stagger?field('offset','Décalage hors quinconce exact (mm)'):''}
+ ${c.mode===modes[2]?`<label><input type="checkbox" ${c.smooth?'checked':''} onchange="c.smooth=this.checked;render()"> Lisser le rang incomplet</label>`:''}
+ </details>
+ <details class="subgroup" id="placementDetails" ${$('placementDetails')?.open?'open':''}><summary>Positions et liaisons avancées</summary>
+ <div id="manualRules">${placementControls()}</div></details></details>
  `
+ $('04').ontoggle=()=>{
+   if($('04').open)rowSummary()
+   if(view===0&&$('stage').querySelector('svg'))plan()
+ }
  rowInputs()
 }
 function rowInputs(){
+ $('manualRules').innerHTML=placementControls()
+ $('fineRow').innerHTML=rowOptions()
+ fineControls()
  $('rows').innerHTML=c.count.map((n,j)=>`<div class="row">R${j+1}<input type="number" min="1" max="${MAX_PIPES}" value="${n}" onchange="updateNumber(this,c.count,${j})"><input type="number" step="any" min="0" max="1000000" value="${c.gaps[j]}" ${c.space===spaces[3]?'':'disabled'} onchange="updateNumber(this,c.gaps,${j})"></div>`).join('')
 }
 function resizeRows(el){
@@ -85,6 +109,10 @@ function resizeRows(el){
      c.count.fill(c.limit)
    }else resetRows(+el.value)
  }
+ // Un rang supprimé ne doit plus imposer une liaison sur les rangs restants.
+ c.links=c.links.filter(([r,ref])=>Math.max(r,ref)<=c.count.length)
+ c.positions=c.positions.filter(([r])=>r<=c.count.length)
+ for(const r in c.fine)if(+r>c.count.length)delete c.fine[r]
  $('ranks').value=c.count.length
  $('limit').value=c.limit||''
  rowInputs()
@@ -93,6 +121,8 @@ function resizeRows(el){
 function updateNumber(el,obj,key){
  if(!el.validity.valid||!el.value){el.value=obj[key];return}
  obj[key]=+el.value
+ if(obj===c.count)$('fineRow').innerHTML=rowOptions()
+ if(key==='D')fineControls()
  render()
 }
 function change(el,k){
@@ -100,8 +130,8 @@ function change(el,k){
  const was=c.mode===modes[2]
  c[k]=el.value
  if(was!==(c.mode===modes[2])){
-   const previous={count:c.count,gaps:c.gaps,W:c.W,D:c.D,limit:c.limit,positions:c.positions,accepted:c.accepted,moves:c.moves,links:c.links}
-   c.positions=[];c.accepted=[];c.moves=[];c.links=[]
+   const previous={count:c.count,gaps:c.gaps,W:c.W,D:c.D,limit:c.limit,fine:c.fine,stretch:c.stretch,positions:c.positions,accepted:c.accepted,moves:c.moves,links:c.links}
+   c.fine={};c.stretch=100;c.positions=[];c.accepted=[];c.moves=[];c.links=[]
    if(otherConfig)Object.assign(c,otherConfig)
    else{
      c.count=c.count.map(n=>was?Math.min(MAX_PIPES,2*n):Math.ceil(n/2))
@@ -120,26 +150,28 @@ function autoLayout(){
    return
  }
  c=result
- refresh($('rowDetails').open)
+ refresh()
  $('feedback').className='success'
  $('feedback').textContent=c.count.length+(c.count.length===1?' rang':' rangs')+(model.per===2?' côté ut':'')+' · '+c.count.join(' / ')+(model.gaps.length?' · Écarts de '+fmt(Math.min(...model.gaps))+' à '+fmt(Math.max(...model.gaps))+' mm':'')
 }
 function fit(){c.W=Math.max(1,model.minW);c.D=Math.max(1,layout(pipes,c).minD);refresh()}
-function refresh(open){controls(open);zoom=1;pan=[0,0];render()}
+function refresh(){controls();zoom=1;pan=[0,0];render()}
 matchMedia('(max-width:850px)').addEventListener('change',()=>mobilePanel(false))
 function mobilePanel(settings){
  document.querySelector('main').classList.toggle('settings',settings)
  document.querySelectorAll('.mobileOnly button').forEach((b,i)=>b.classList.toggle('active',i===+settings))
- if(!settings){
+ if(settings)rowSummary()
+ else{
    render()
    if(document.querySelector('.mobileOnly').offsetHeight&&window.scrollY>document.querySelector('header').offsetHeight)document.querySelector('.mobileOnly').scrollIntoView()
  }
 }
 function render(){
- recordChange()
+ if(!sliding)recordChange()
  markVariant()
  cleanup();cleanup=()=>{}
  model=layout(pipes,c)
+ rowSummary()
  const review=model.issues.length?`<button onclick="reviewConflicts()">Examiner les conflits (${model.issues.length})</button>`:''
  $('reviewControls').innerHTML=review
  $('min').textContent='Minimum avant ajustements · '+model.minW+' × '+model.minD+' mm'
@@ -173,7 +205,7 @@ function plan(){
  }
  for(const p of model.points.filter(p=>p.b===b)){
  const x=p.x,y=D-p.y,w=Math.max(p.largeur,p.bouchon),d=Math.max(p.profondeur,p.bouchon),wood=p.matiere==='Bois'
- const col=model.bad.has(p.id)?'#d02f28':model.warn.has(p.id)?'#ed8300':showInfo&&p.id===sel?'#096e68':p.fixed?'#8655ad':wood?'#ae6a31':'#527790'
+ const col=model.bad.has(p.id)?'#d02f28':model.warn.has(p.id)?'#ed8300':showInfo&&p.id===sel?'#096e68':p.fixed?'#8655ad':$('04').open&&p.r===selectedRow?'#087467':wood?'#ae6a31':'#527790'
  svg+=`<g data-id="${p.id}" stroke="${col}" stroke-width="${u}" fill="${col}" fill-opacity="${showInfo&&p.id===sel?.46:.18}"><title>${p.note} · X ${fmt(x)} · Y ${fmt(p.y)} mm</title>
  ${drawBodies?`<rect x="${x+p.dx-w/2}" y="${y-p.dy-d/2}" width="${w}" height="${d}" rx="${wood?1:w/2}"/>`:''}
  <circle cx="${x}" cy="${y}" r="${p.percage/2}" fill="#fff" fill-opacity="1"/><path d="M${x-4*u} ${y}h${8*u}M${x} ${y-4*u}v${8*u}" stroke-width="${1.4*u}"/>

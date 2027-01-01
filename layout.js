@@ -1,6 +1,6 @@
 const modes=['Chromatique','Ut / Ut# réunis','Deux sommiers']
 const orders=['Gauche → droite','Droite → gauche','Serpentin','Grands aux extrémités','Grands au centre']
-const spaces=['Réparti','Fixe','Proportionnel','Par rang']
+const spaces=['Réparti','Fixe','Proportionnel','Par rang','Depuis le centre']
 const priorities=['Espacements réguliers','Nombre de rangs fixé','Effectifs par rang']
 const EPS=1e-7
 function groupsFor(pipes,c){
@@ -15,7 +15,7 @@ function groupsFor(pipes,c){
      depth:Math.max(...pair.map(p=>Math.max(p.profondeur,p.bouchon)+2*Math.abs(p.dy)),...pair.map(p=>p.percage))
    })
  }
- if(c.sort)groups.sort((a,b)=>b.height-a.height)
+ if(c.sort)groups.sort((a,b)=>c.sort===2?a.height-b.height:b.height-a.height)
  return groups
 }
 function arrange(a,r,c){
@@ -32,7 +32,13 @@ function arrange(a,r,c){
 }
 // Réserver le même rayon sur chaque bord, y compris pour les paires.
 function withEndAxes(c,groups){
- return c.alignEnds?{...c,radius:Math.max(...groups.map(g=>g.width))/2}:c
+ return c.alignEnds||Object.values(c.fine||{}).some(a=>a.align===1)?{...c,radius:Math.max(...groups.map(g=>g.width))/2}:c
+}
+// Répartir uniquement la largeur libre, avec un poids symétrique de 1 à 2.
+function centerExtras(n,free){
+ const weights=Array.from({length:n},(_,i)=>1+Math.abs(2*i+1-n)/Math.max(1,n-1))
+ const total=weights.reduce((sum,w)=>sum+w,0)
+ return weights.map(w=>Math.max(0,free)*w/total)
 }
 function alignedShape(a,r,c,depth){
  function distribute(row){
@@ -46,10 +52,11 @@ function alignedShape(a,r,c,depth){
    })
    const len=2*c.radius+steps.reduce((s,v)=>s+v,0)
    const extra=Math.max(0,c.W-2*c.mx-len)/(n-1)
+   const bonus=c.space===spaces[4]?centerExtras(n-1,c.W-2*c.mx-len):null
    let x=Math.min(c.mx+c.radius,(c.W-len)/2+c.radius)
    const xs=[x]
    steps.forEach((v,j)=>{
-     x+=v+extra
+     x+=v+(bonus?.[j]??extra)
      xs.push(x+(j<n-2?(r%2?shift:-shift):0))
    })
    return {xs,len,gaps:steps.map((_,j)=>xs[j+1]-xs[j]-(row[j].width+row[j+1].width)/2)}
@@ -57,7 +64,7 @@ function alignedShape(a,r,c,depth){
  const main=distribute(a),centers=main.xs,mirror=centers.slice()
  const active=a.filter(g=>g.pair.length===2)
  let len=main.len
- if(active.length&&active.length<a.length){
+ if(active.length&&active.length<a.length&&c.fine?.[r+1]?.smooth!==2){
    const short=distribute(active)
    active.forEach((g,i)=>mirror[a.indexOf(g)]=short.xs[i])
    len=Math.max(len,short.len)
@@ -68,6 +75,9 @@ function alignedShape(a,r,c,depth){
 }
 // Même géométrie pour la recherche, le plan, la 3D et les exports.
 function rowShape(slice,r,c){
+ const fine=c.fine?.[r+1]
+ if(fine)c={...c,alignEnds:fine.align?fine.align===1:c.alignEnds,smooth:fine.smooth?fine.smooth===1:c.smooth}
+ if(fine?.noStagger)c={...c,stagger:false}
  const a=arrange(slice,r,c)
  const depth=Math.max(0,...a.map(g=>g.depth))
  if(c.alignEnds)return alignedShape(a,r,c,depth)
@@ -77,7 +87,10 @@ function rowShape(slice,r,c){
  const len=reserve+a.reduce((s,g)=>s+g.width,0)+gaps.reduce((s,v)=>s+v,0)
  const slack=c.W-2*c.mx-len
  const extra=c.space===spaces[0]&&gaps.length?Math.max(0,slack)/gaps.length:0
- let left=(c.W-len-extra*gaps.length)/2+(r%2?reserve:0)
+ const bonus=c.space===spaces[4]?centerExtras(gaps.length,slack):[]
+ bonus.forEach((v,i)=>gaps[i]+=v)
+ const distributed=bonus.reduce((a,b)=>a+b,0)
+ let left=(c.W-len-extra*gaps.length-distributed)/2+(r%2?reserve:0)
  const first=left
  const centers=a.map((g,j)=>{
    const x=left+g.width/2
@@ -89,12 +102,12 @@ function rowShape(slice,r,c){
  const active=a.map((g,i)=>i).filter(i=>a[i].pair.length===2)
  const mirrorGaps=[]
  if(c.smooth&&active.length&&active.length<a.length){
-   const span=len-reserve+extra*gaps.length
+   const mirrorSpan=len-reserve+extra*gaps.length+distributed
    const used=active.reduce((sum,j,k)=>sum+a[j].width+(k?gaps[j-1]+extra:0),0)
-   const bonus=(span-used)/Math.max(1,active.length-1)
+   const bonus=(mirrorSpan-used)/Math.max(1,active.length-1)
    let x=first
    active.forEach((j,k)=>{
-     mirror[j]=active.length===1?first+span/2:x+a[j].width/2
+     mirror[j]=active.length===1?first+mirrorSpan/2:x+a[j].width/2
      if(k+1<active.length){
        const gap=gaps[active[k+1]-1]+extra+bonus
        mirrorGaps.push(gap)
@@ -122,7 +135,7 @@ function midpointRows(shapes,c,per){
  for(let b=0;b<per;b++){
    const rows=shapes.map((s,r)=>{
      const indices=s.a.map((g,i)=>i).filter(i=>s.a[i].pair[b])
-     return {s,r,indices,n:indices.length}
+     return {s,r,indices,n:c.fine?.[r+1]?.noStagger?0:indices.length}
    })
    for(let start=0;start<rows.length;){
      let end=start+1
@@ -147,7 +160,8 @@ function midpointRows(shapes,c,per){
        }
        requirements.set(n,steps)
      }
-     if(c.alignEnds)edgeL=edgeR=c.radius
+     const aligned=chain.some(({r,n})=>n===count&&(c.fine?.[r+1]?.align?c.fine[r+1].align===1:c.alignEnds))
+     if(aligned)edgeL=edgeR=c.radius
      // Agrandir les intervalles sources si les tuyaux du rang court
      // exigent davantage de place. Les moyennes restent exactes.
      const steps=requirements.get(count)
@@ -164,9 +178,10 @@ function midpointRows(shapes,c,per){
        }
      }
      const length=edgeL+edgeR+steps.reduce((a,v)=>a+v,0)
-     const bonus=c.alignEnds||c.space===spaces[0]?Math.max(0,c.W-2*c.mx-length)/(count-1):0
+     const bonus=aligned||c.space===spaces[0]||c.space===spaces[4]?Math.max(0,c.W-2*c.mx-length)/(count-1):0
      const xs=[(c.W-length-bonus*(count-1))/2+edgeL]
-     for(const step of steps)xs.push(xs.at(-1)+step+bonus)
+     const extras=c.space===spaces[4]?centerExtras(steps.length,bonus*steps.length):null
+     steps.forEach((step,i)=>xs.push(xs.at(-1)+step+(extras?.[i]??bonus)))
      const grid=new Map([[count,xs]])
      for(let n=count-1;requirements.has(n);n--)grid.set(n,mid(grid.get(n+1)))
      for(const {s,indices,n} of chain){
@@ -202,8 +217,9 @@ function layout(pipes,c){
    return slice
  })
  const shapes=c.count.map((n,r)=>{
-   const linked=c.stagger&&[slices[r-1],slices[r+1]].some(other=>{
-     if(!other)return false
+   const linked=c.stagger&&!c.fine?.[r+1]?.noStagger&&[r-1,r+1].some(i=>{
+     const other=slices[i]
+     if(!other||c.fine?.[i+1]?.noStagger)return false
      for(let b=0;b<per;b++){
        const n=slices[r].filter(g=>g.pair[b]).length,m=other.filter(g=>g.pair[b]).length
        if(n&&m&&Math.abs(n-m)===1)return true
@@ -243,7 +259,7 @@ function layout(pipes,c){
    issues.push({key,label,accepted:ok})
    for(const p of affected)(ok?warn:bad).add(p.id)
  }
- const customGaps=(c.moves?.length||c.links?.length||c.positions?.length)?placeCustom(points,c,per,errors,issue):null
+ const customGaps=(c.moves?.length||c.links?.length||c.positions?.length||adjusted(c))?placeCustom(points,c,per,errors,issue):null
  points.forEach((p,i)=>{
    const w=Math.max(p.largeur,p.bouchon),d=Math.max(p.profondeur,p.bouchon)
    const radius=p.percage/2
