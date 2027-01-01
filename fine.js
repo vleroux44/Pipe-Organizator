@@ -2,7 +2,19 @@
 let selectedRow=1
 function rowOptions(){
  selectedRow=Math.min(selectedRow,c.count.length)
- return c.count.map((n,i)=>`<option value="${i+1}" ${selectedRow===i+1?'selected':''}>R${i+1} · ${n} places</option>`).join('')
+ return c.count.map((n,i)=>`<button role="tab" id="tab-${i+1}" aria-controls="fineControls" aria-selected="${i+1===selectedRow}" tabindex="${i+1===selectedRow?0:-1}" aria-label="Rang ${i+1}, ${n} places" onclick="selectRow(${i+1})">R${i+1}</button>`).join('')
+}
+function selectRow(r){
+ selectedRow=r
+ $('fineRow').innerHTML=rowOptions()
+ $('tab-'+r).focus({preventScroll:true})
+ fineControls()
+ render()
+}
+function rowKey(event){
+ const n=c.count.length
+ const r={ArrowRight:selectedRow%n+1,ArrowLeft:(selectedRow+n-2)%n+1,Home:1,End:n}[event.key]
+ if(r){event.preventDefault();selectRow(r)}
 }
 function preset(i){
  c.space=i===1?spaces[4]:spaces[0]
@@ -19,6 +31,7 @@ function fineControls(){
  const slider=(key,title,value,min,max,step)=>`<label>${title}<div class="slider"><input aria-label="${title}" id="range-${key}" type="range" min="${min}" max="${max}" step="${step}" value="${value}" oninput="slide(this,'${key}')" onchange="finishSlide()" onpointercancel="finishSlide()"><input id="number-${key}" type="number" min="${min}" max="${max}" step="any" value="${value}" oninput="slide(this,'${key}')" onchange="finishSlide()" onblur="finishSlide();if(!this.value||!this.validity.valid)this.value=$('range-${key}').value"></div></label>`
  const ref=c.links.find(a=>a[0]===r)
  const pos=c.positions.filter(a=>a[0]===r)
+ $('fineControls').setAttribute('aria-labelledby','tab-'+r)
  $('fineControls').innerHTML=`
  <div id="previewRow"></div><div id="rowReadout"></div>
  ${slider('dy','Décalage Y (mm)',entry.dy||0,-c.D,c.D,1)}
@@ -32,8 +45,8 @@ function fineControls(){
  ${c.mode===modes[2]?mode('smooth','Lisser le rang incomplet côté ut♯'):''}
  <small>Une liaison prime sur les extrémités. Le réglage de largeur agit ensuite autour du centre. Les tuyaux fixés ne bougent pas.</small>
  ${pos.length?'<small class="warn">Position manuelle existante. Y s’ajoute à cette position.</small>':''}
- <button onclick="clearFine()">Réinitialiser R${r}</button>
- <h4>Tous les rangs</h4>
+ <button onclick="clearFine()">Réinitialiser R${r}</button>`
+ $('globalWidth').innerHTML=`
  ${slider('stretch','Largeur globale (%)',c.stretch,25,175,1)}
  <button onclick="fineValue('stretch',100);fineControls();rowSummary()">Largeur à 100 %</button>`
  rowSummary()
@@ -74,7 +87,6 @@ function fineReference(ref){
  else{
    c.links=links
    fineValue('noStagger',ref===-1?1:0)
-   $('manualRules').innerHTML=placementControls()
  }
  fineControls()
 }

@@ -87,7 +87,7 @@ h4{margin:18px 0 8px;color:#234451}
 .presets [aria-pressed=true]{background:#edf6f4;border-color:#087468;color:#096e68}
 .presets button{flex:auto;font-size:13px;padding:8px}
 #rowReadout,#totalSlots{margin-top:10px;color:#096e68;font-variant-numeric:tabular-nums}
-#fineControls button,#optimize{margin-top:10px;width:100%}
+#fineControls button,#globalWidth button,#optimize{margin-top:10px;width:100%}
 .workspace{width:min(380px,75vw);overflow-wrap:anywhere}
 .workspace textarea{font:inherit;margin-top:6px}
 .workspace button{margin:8px 6px 0 0}
@@ -98,6 +98,22 @@ h4{margin:18px 0 8px;color:#234451}
  #previewRow{display:block;position:sticky;top:56px;background:white;z-index:1}
  #previewRow svg{width:100%;height:min(22vh,155px)}
  .workspace input,.workspace textarea{font-size:16px}
+}
+#fineRow{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid #bbd5d3}
+#fineRow button{flex:1;padding:10px 8px;border-radius:6px 6px 0 0;border-bottom:3px solid transparent;background:#f3f6f7}
+#fineRow [aria-selected=true]{color:#08685f;background:#e1f3ef;border-bottom-color:#087468}
+@media screen{
+ #status{flex:0 0 76px;overflow:auto;align-content:center;align-content:safe center;padding-block:6px;gap:6px 12px}
+ #status strong{flex:1 1 270px;min-width:0}
+ #status i{display:none}
+ #status button{padding:7px}
+ #reviewControls{display:none}
+ aside{scrollbar-gutter:stable}
+}
+@media screen and (max-width:850px){
+ #reviewControls:not(:empty){display:block}
+ #status{flex-basis:96px}
+ #status strong{flex-basis:100%}
 }
 </style>
 <header><svg width="35" height="36" viewBox="0 0 35 36" stroke="#efbb79" stroke-width="4"><path d="M3 32V15M10 32V8M17 32V2M24 32V8M31 32V15"/></svg><a class="home" href="./" onclick="event.preventDefault();goHome()" title="Revenir au plan initial"><b>Pipe-Organizator</b></a><span class="csv">CSV</span><select aria-label="Catalogue CSV" title="Catalogue CSV" id="catalog" onchange="chooseCatalog(this.value)"></select><i></i><button id="undo" title="Annuler (⌘Z ou Ctrl+Z)" onclick="travel(-1)">↶ Annuler</button><button id="redo" aria-label="Rétablir" title="Rétablir (⌘⇧Z ou Ctrl+Maj+Z)" onclick="travel(1)">↷</button><button onclick="share()">Partager</button><button onclick="openFile()">Importer</button><button onclick="save()">Fichier JSON</button><button id="team" onclick="teamDialog()">Atelier</button><button class="main" onclick="exportsMenu()">Exporter ↓</button></header>

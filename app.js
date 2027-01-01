@@ -44,7 +44,7 @@ function controls(){
  const group=(id,title)=>`<details class="accordion" name="settings" id="${id}" ${expanded===id?'open':''}><summary><em>${id}</em>${title}</summary>`
  const field=(k,title,min=0,max=1000000)=>`<label>${title}<input id="field-${k}" type="number" step="any" min="${min}" max="${max}" value="${c[k]}" onchange="change(this,'${k}')"></label>`
  const select=(k,title,list)=>`<label>${title}<select id="field-${k}" onchange="change(this,'${k}')">${list.map(s=>'<option '+(s===c[k]?'selected':'')+'>'+s+'</option>').join('')}</select></label>`
- $('panel').innerHTML=` <div id="reviewControls"></div>
+ $('panel').innerHTML=`
  ${group('01','Sommiers et contraintes')}
  ${select('mode','Répartition',modes)}
  <div class="grid">${field('W','Largeur',1)}${field('D','Profondeur',1)}${field('mx','Marges latérales')}${field('my','Avant et arrière')}</div>
@@ -62,9 +62,8 @@ function controls(){
  <small>R1 se situe à l’arrière. Le tri détermine les groupes de notes avant leur disposition dans chaque rang.</small>
  </details>
  ${group('03','Répartition')}
- <label>Maximum par rang<input id="limit" type="number" min="1" max="${MAX_PIPES}" value="${c.limit||''}" placeholder="Libre" onchange="resizeRows(this)"></label>
  <div class="row heading"><small>Rang</small><small>Places</small><small>Écart mm</small></div>
- <div id="rows"></div><small id="totalSlots"></small>
+ <div id="rows"></div><small id="totalSlots"></small><small>Saisir un écart active le mode « Par rang » pour tous les rangs.</small>
  <h4>Répartir dans les rangs</h4>
  <div class="presets">${['Écarts égaux','Depuis le centre','Quinconce'].map((name,i)=>`<button aria-pressed="${c.stagger?i===2:!c.alignEnds&&[spaces[0],spaces[4]][i]===c.space}" onclick="preset(${i})">${name}</button>`).join('')}</div>
  <small>Ces trois choix gardent les effectifs. Depuis le centre augmente progressivement les écarts vers les bords.</small>
@@ -77,16 +76,17 @@ function controls(){
  <button id="optimize" class="main" onclick="autoLayout()">Répartir automatiquement</button><small id="feedback" role="status"></small>
  </details>
  ${group('04','Réglages fins')}
- <label>Rang à ajuster<select id="fineRow" onchange="selectedRow=+this.value;fineControls();render()">${rowOptions()}</select></label>
- <div id="fineControls"></div>
- <details class="subgroup" id="general" ${$('general')?.open?'open':''}><summary>Options générales</summary>
+ <div id="fineRow" role="tablist" aria-label="Rang à ajuster" onkeydown="rowKey(event)"></div>
+ <div id="fineControls" role="tabpanel"></div>
+ </details>
+ ${group('05','Réglages généraux')}
+ <div id="globalWidth"></div>
  <label><input type="checkbox" id="alignEnds" ${c.alignEnds?'checked':''} onchange="c.alignEnds=this.checked;refresh()"> Aligner les extrémités</label>
  <label><input type="checkbox" ${c.stagger?'checked':''} onchange="c.stagger=this.checked;refresh()"> Quinconce automatique</label>
  ${c.stagger?field('offset','Décalage hors quinconce exact (mm)'):''}
  ${c.mode===modes[2]?`<label><input type="checkbox" ${c.smooth?'checked':''} onchange="c.smooth=this.checked;render()"> Lisser le rang incomplet</label>`:''}
  </details>
- <details class="subgroup" id="placementDetails" ${$('placementDetails')?.open?'open':''}><summary>Positions et liaisons avancées</summary>
- <div id="manualRules">${placementControls()}</div></details></details>
+ <div id="reviewControls"></div>
  `
  $('04').ontoggle=()=>{
    if($('04').open)rowSummary()
@@ -95,31 +95,31 @@ function controls(){
  rowInputs()
 }
 function rowInputs(){
- $('manualRules').innerHTML=placementControls()
  $('fineRow').innerHTML=rowOptions()
  fineControls()
- $('rows').innerHTML=c.count.map((n,j)=>`<div class="row">R${j+1}<input type="number" min="1" max="${MAX_PIPES}" value="${n}" onchange="updateNumber(this,c.count,${j})"><input type="number" step="any" min="0" max="1000000" value="${c.gaps[j]}" ${c.space===spaces[3]?'':'disabled'} onchange="updateNumber(this,c.gaps,${j})"></div>`).join('')
+ $('rows').innerHTML=c.count.map((n,j)=>`<div class="row">R${j+1}<input type="number" min="1" max="${MAX_PIPES}" value="${n}" onchange="updateNumber(this,c.count,${j})"><input type="number" step="any" min="0" max="1000000" value="${c.gaps[j]}" aria-label="Écart R${j+1} en mm" onchange="updateNumber(this,c.gaps,${j})"></div>`).join('')
 }
 function resizeRows(el){
- if(el.id==='limit'&&el.value===''){c.limit=0}
- else if(el.validity.valid&&el.value){
-   if(el.id==='limit'){
-     c.limit=+el.value
-     resetRows(Math.ceil(slots()/c.limit))
-     c.count.fill(c.limit)
-   }else resetRows(+el.value)
+ if(el.validity.valid&&el.value){
+   c.limit=0
+   resetRows(+el.value)
  }
  // Un rang supprimé ne doit plus imposer une liaison sur les rangs restants.
  c.links=c.links.filter(([r,ref])=>Math.max(r,ref)<=c.count.length)
  c.positions=c.positions.filter(([r])=>r<=c.count.length)
  for(const r in c.fine)if(+r>c.count.length)delete c.fine[r]
  $('ranks').value=c.count.length
- $('limit').value=c.limit||''
  rowInputs()
  render()
 }
 function updateNumber(el,obj,key){
  if(!el.validity.valid||!el.value){el.value=obj[key];return}
+ if(obj===c.gaps&&c.space!==spaces[3]){
+   c.space=spaces[3]
+   $('field-space').value=c.space
+   for(const id of ['field-gap','field-rate'])$(id)?.closest('label').remove()
+   document.querySelectorAll('.presets button').forEach((b,i)=>b.setAttribute('aria-pressed',i===2&&c.stagger))
+ }
  obj[key]=+el.value
  if(obj===c.count)$('fineRow').innerHTML=rowOptions()
  if(key==='D')fineControls()
@@ -143,7 +143,7 @@ function change(el,k){
  refresh()
 }
 function autoLayout(){
- const result=optimize(pipes,c)
+ const result=optimize(pipes,{...c,limit:0})
  if(!result){
    $('feedback').className='fail'
    $('feedback').textContent='Aucune répartition compatible. Plan conservé. Vérifier les marges, les zones et la capacité des rangs ou agrandir le sommier.'

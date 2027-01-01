@@ -81,47 +81,6 @@ function placeCustom(points,c,per,errors,issue){
 }
 
 let moving=false
-function placementControls(){
- return `
- <button onclick="rowEditor()">Position X/Y des rangs</button>
- ${c.positions.length?`<small>${c.positions.map(([r,b,x,y])=>'R'+r+(c.mode===modes[2]?(b?' ut♯':' ut'):'')+' · ΔX '+fmt(x)+' · Y '+(y===null?'auto':fmt(y))).join('<br>')}</small><button onclick="c.positions=[];refresh()">Libérer tous les rangs</button>`:''}
- <button onclick="linkEditor()">Relier deux rangs</button>
- ${c.links.map(([r,ref,mid,x])=>`<div class="rule"><button onclick="linkEditor(${r})">R${r} · ${mid?'Quinconce':'Axes'} sur R${ref} ${x?fmt(x)+' mm':''}</button><button aria-label="Retirer la règle" onclick="c.links=c.links.filter(a=>a[0]!==${r});refresh()">×</button></div>`).join('')}
- <small>Les positions manuelles priment sur les règles. Les écarts automatiques peuvent changer.</small>
- ${c.moves.length?`<button onclick="c.moves=[];refresh()">Libérer les positions (${c.moves.length})</button>`:''}`
-}
-function linkEditor(r=1){
- if(c.count.length<2){modal('<p>Prévoir au moins deux rangs.</p>');return}
- const rule=c.links.find(a=>a[0]===r)||[r,r===1?2:1,1,0]
- const options=n=>c.count.map((_,i)=>`<option value="${i+1}" ${n===i+1?'selected':''}>R${i+1} · ${model.rows[i]} places</option>`).join('')
- modal(`<h2>Relier deux rangs</h2><form id="linkForm">
- <label>Rang à déplacer<select name="targetRow">${options(r)}</select></label>
- <label>Rang de référence<select name="reference">${options(rule[1])}</select></label>
- <label>Position des axes<select name="mid"><option value="1">Quinconce · milieu des intervalles</option><option value="0" ${rule[2]?'':'selected'}>Sur les mêmes axes</option></select></label>
- <label>Décalage horizontal (mm)<input type="number" step="any" name="offset" value="${rule[3]}" required></label>
- <label>Décalage en places<input type="number" step="1" min="-128" max="128" name="step" value="${rule[4]||0}" required></label>
- <small>0 centre le groupe, +1 le décale d’une place vers la droite. Le pas extérieur est prolongé si nécessaire. Ut♯ suit en miroir.</small>
- <small class="fail" id="linkError"></small><button class="main">Appliquer</button></form>`)
- const form=$('linkForm')
- form.elements.targetRow.onchange=()=>{
-   const r=+form.elements.targetRow.value
-   const rule=c.links.find(a=>a[0]===r)
-   form.elements.reference.value=rule?.[1]??(r===1?2:1)
-   form.elements.mid.value=rule?.[2]??1
-   form.elements.offset.value=rule?.[3]??0
-   form.elements.step.value=rule?.[4]??0
- }
- $('linkForm').onsubmit=e=>{
-   e.preventDefault()
-   const rule=Array.from(new FormData(e.target).values(),Number)
-   const links=c.links.filter(a=>a[0]!==rule[0]).concat([rule])
-   const preview=layout(pipes,{...c,links})
-   const error=preview.errors.find(t=>/circulaires|absent|trop court|doit avoir/.test(t))
-   if(error){$('linkError').textContent=error;return}
-   c.links=links;$('modal').close();view=0;refresh()
-   if(document.querySelector('main').classList.contains('settings'))mobilePanel(false)
- }
-}
 function setPosition(id,x,y){
  c.moves=c.moves.filter(a=>a[0]!==id)
  if(x!==undefined)c.moves.push([id,x,y])
@@ -188,45 +147,6 @@ function planGestures(el,box){
  }
 }
 
-// Chaque ligne contient le rang, le côté (0 ou 1), la translation X et l'ordonnée absolue.
-function rowEditor(){
- const options=c.count.map((_,i)=>`<option value="${i+1}">Rang ${i+1}</option>`).join('')
- modal(`<h2>Position des rangs</h2><form id="rowForm">
- <div class="grid"><label>Rang<select name="rank">${options}</select></label>
- ${model.per===2?'<label>Sommier<select name="side"><option value="2">Les deux en miroir</option><option value="0">Ut</option><option value="1">Ut♯</option></select></label>':''}</div>
- <div class="grid"><label>Décalage X (mm)<input type="number" step="any" name="shift" required></label>
- <label>Y depuis l’avant (mm)<input type="number" step="any" name="height" placeholder="Automatique"></label></div>
- <small id="rowHelp"></small>
- <p>X positif déplace vers la droite. En miroir, saisir les valeurs côté ut. Laisser Y vide pour conserver le calcul automatique. Les tuyaux fixés individuellement restent en place.</p>
- <button class="main">Appliquer</button><button type="button" id="rowReset">Libérer ce rang</button></form>`)
- const f=$('rowForm'),fields=f.elements
- function selection(){
-   const r=+fields.rank.value,b=fields.side?+fields.side.value:0
-   return {r,sides:b===2?[0,1]:[b]}
- }
- function load(){
-   const {r,sides}=selection()
-   const pos=c.positions.find(a=>a[0]===r&&a[1]===sides[0])
-   fields.shift.value=pos?.[2]??0
-   fields.height.value=pos?.[3]==null?'':pos[3]+(c.fine[r]?.dy||0)
-   $('rowHelp').textContent=sides.map(b=>{
-     const p=model.points.find(a=>a.r===r&&a.b===b)
-     return (model.per===1?'':b?'Ut♯ ':'Ut ')+(p?'Y actuel '+fmt(p.rowY??p.y)+' mm':'Rang vide')
-   }).join(' · ')
- }
- function apply(reset){
-   const {r,sides}=selection()
-   c.positions=c.positions.filter(a=>a[0]!==r||!sides.includes(a[1]))
-   const dx=+fields.shift.value,y=fields.height.value===''?null:+fields.height.value-(c.fine[r]?.dy||0)
-   if(!reset&&(dx||y!==null))for(const b of sides)c.positions.push([r,b,b&&sides.length===2?-dx:dx,y])
-   $('modal').close();refresh()
- }
- fields.rank.onchange=load
- if(fields.side)fields.side.onchange=load
- f.onsubmit=e=>{e.preventDefault();apply(false)}
- $('rowReset').onclick=()=>apply(true)
- load()
-}
 function reviewConflicts(){
  modal(`<h2>Conflits d’encombrement</h2>
  <p>Cocher les exceptions à accepter. Les enveloppes sont projetées sur le plan. Vérifier en atelier la hauteur des corps et la largeur des embases. Le diamètre de perçage ne décrit pas l’embase.</p>
