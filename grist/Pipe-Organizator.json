@@ -1,0 +1,244 @@
+{
+  "name": "Pipe-Organizator · Grist",
+  "nodes": [
+    {
+      "name": "Atelier",
+      "id": "c3552b06-22ea-5ae7-b94a-d6dcf21c8c20",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pipe-organizator-grist",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "c3552b06-22ea-5ae7-b94a-d6dcf21c8c20"
+    },
+    {
+      "name": "Configurations",
+      "id": "f6c6d84f-ecdd-529f-8d62-477e2d785552",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "https://grist.numerique.gouv.fr/api/docs/nYyHtbUYmL8r/tables/Configurations/records",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "name": "Commentaires",
+      "id": "45f04b5d-f673-57b7-9157-8e64182c5925",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "https://grist.numerique.gouv.fr/api/docs/nYyHtbUYmL8r/tables/Commentaires/records",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "name": "Historique",
+      "id": "a31f65e6-a580-5c10-9409-f4f5c2f59084",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "https://grist.numerique.gouv.fr/api/docs/nYyHtbUYmL8r/tables/Historique/records",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "name": "Décider",
+      "id": "ce8bd430-a6fd-5933-b28e-12cf31327317",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Exécuté par le nœud Code après authentification du serveur.\nconst {path,role,data:d,ref}= $('Atelier').first().json.body\nconst result=(payload,status=200,actions=[])=>[{json:{status,payload,actions}}]\nconst fail=(message,status=400)=>result({message},status)\nif(!['admin','editor'].includes(role))return fail('Connexion requise',403)\nconst rows=name=>$(name).first().json.records.map(r=>({...r.fields,row:r.id}))\nconst plans=rows('Configurations'),notes=rows('Commentaires'),history=rows('Historique')\nconst valid=id=>typeof id==='string'&&/^(V\\d{2,6}|A[a-f0-9]{12})$/.test(id)\nconst clean=(v,n)=>typeof v==='string'&&v.length<=n?v.trim():''\nconst date=new Date().toISOString()\nconst edited=v=>typeof v==='number'?new Date(v*1000).toISOString():v\nif(!plans.length||plans.some(p=>!valid(p.Reference)||!p.Configuration||!p.Nom)||new Set(plans.map(p=>p.Reference)).size!==plans.length)return fail('Vérifier la table Configurations',422)\nif(path==='works')return result(plans.map(p=>({id:p.Reference,title:p.Nom,fragment:p.Configuration,author:p.Auteur||'',description:p.Description,status:p.Statut,edited:edited(p.Date),revision:Number(p.Revision)||1})))\nconst id=path.startsWith('journal/')?path.slice(8):d.id\nconst plan=plans.find(p=>p.Reference===id)\nif(path!=='save'&&!plan)return fail('Plan introuvable',404)\nconst linked=list=>list.filter(r=>r.Reference===id)\nif(path.startsWith('journal/')){\n const item=(r,kind,body)=>({kind,body,id:r.row,author:r.Auteur||'Archive',created:edited(r.Date),fragment:r.Configuration})\n return result([...linked(notes).map(r=>item(r,'note',r.Commentaire)),...linked(history).map(r=>item(r,'revision','Version '+r.Revision))].sort((a,b)=>Date.parse(b.created)-Date.parse(a.created)))\n}\nif(path==='delete-note'||path==='delete-work'){\n if(role!=='admin')return fail('Suppression interdite',403)\n const remove=(table,r)=>['RemoveRecord',table,r.row]\n if(path==='delete-note'){\n   const note=linked(notes).find(r=>r.row===d.note)\n   return note?result({ok:true},200,[remove('Commentaires',note)]):fail('Note introuvable',404)\n }\n if(!id.startsWith('A'))return fail('Original protégé',403)\n return result({ok:true},200,[...linked(notes).map(r=>remove('Commentaires',r)),...linked(history).map(r=>remove('Historique',r)),remove('Configurations',plan)])\n}\nconst Auteur=clean(d.author,60)\nif(!Auteur)return fail('Signature requise')\nif(path==='note'){\n const Commentaire=clean(d.body,4000)\n return Commentaire?result({ok:true},200,[['AddRecord','Commentaires',null,{Reference:id,Auteur,Date:date,Commentaire}]]):fail('Commentaire invalide')\n}\nif(path!=='save')return fail('Action inconnue')\nconst Reference=id||ref,Nom=clean(d.title,100),Configuration=clean(d.fragment,1500000)\nif(!valid(Reference)||!Reference.startsWith('A')||!Nom||!/^#(?:o2|org1)z?=[\\w-]+$/.test(Configuration))return fail('Plan invalide')\nif(id&&(!plan||d.revision!==Number(plan.Revision)))return fail('Version modifiée. Actualiser ou créer une copie.',409)\nconst Revision=id?d.revision+1:1\nconst fields={Reference,Auteur,Date:date,Configuration,Revision}\nreturn result({id:Reference,revision:Revision},200,[\n [id?'UpdateRecord':'AddRecord','Configurations',plan?.row??null,{...fields,Nom}],\n ['AddRecord','Historique',null,fields]\n])\n"
+      },
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "name": "Écriture",
+      "id": "9f5d9930-e370-5b79-9af1-7722a160422e",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.actions.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "name": "Enregistrer",
+      "id": "dc40d317-9893-5b70-a3d0-efdffdbbcc70",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "https://grist.numerique.gouv.fr/api/docs/nYyHtbUYmL8r/apply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "method": "POST",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify($json.actions) }}"
+      },
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "name": "Réponse",
+      "id": "d51080cc-75a2-51e0-8c42-104e94a4ab26",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {status: $('Décider').first().json.status, payload: $('Décider').first().json.payload} }}",
+        "options": {}
+      },
+      "position": [
+        1540,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Atelier": {
+      "main": [
+        [
+          {
+            "node": "Configurations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configurations": {
+      "main": [
+        [
+          {
+            "node": "Commentaires",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Commentaires": {
+      "main": [
+        [
+          {
+            "node": "Historique",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Historique": {
+      "main": [
+        [
+          {
+            "node": "Décider",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Décider": {
+      "main": [
+        [
+          {
+            "node": "Écriture",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Écriture": {
+      "main": [
+        [
+          {
+            "node": "Enregistrer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Réponse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enregistrer": {
+      "main": [
+        [
+          {
+            "node": "Réponse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "active": false
+}

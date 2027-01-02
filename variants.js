@@ -86,7 +86,11 @@ async function variantsView(){
    data=await readVariants($('variantsData').textContent)
  }
  if(teamRole){
-   try{data=(await teamVariants()).concat(data)}
+   try{
+     const shared=await teamVariants()
+     const ids=new Set(shared.map(v=>v.id))
+     data=shared.concat(data.filter(v=>!ids.has(v.id)))
+   }
    catch(e){message='Atelier · '+e.message}
  }
  if(request!==libraryRequest||view!==4)return

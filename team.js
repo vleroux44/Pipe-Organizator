@@ -159,15 +159,17 @@ async function teamVariants(){
  const list=await teamRequest('works')
  const out=[]
  for(const w of list){
+   if(!/^(V\d{2,6}|A[a-f0-9]{12})$/.test(w.id))continue
+   const revision=w.id.startsWith('V')?undefined:w.revision
    try{
      const project=await decodeProject(w.fragment)
      const c=validated(project.c),pipes=parse(project.data??baseCSV)
-     out.push({id:w.id,name:w.title,note:'Par '+w.author,status:'Atelier · v'+w.revision,
-       revision:w.revision,date:new Date(w.edited).toLocaleString('fr-FR'),
+     out.push({id:w.id,name:w.title,note:w.description||'Par '+w.author,status:w.status||'Atelier · v'+w.revision,
+       revision,date:new Date(w.edited).toLocaleString('fr-FR'),
        url:location.href.split('#')[0]+w.fragment,project,c,pipes,m:layout(pipes,c)})
    }catch{
      // Une version illisible doit encore pouvoir être restaurée dans son journal.
-     out.push({id:w.id,name:w.title,revision:w.revision,broken:true})
+     out.push({id:w.id,name:w.title,revision,broken:true})
    }
  }
  return out

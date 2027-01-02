@@ -41,6 +41,20 @@ export async function api(req,env){
  const role=session&&session.fingerprint===(session.role==='admin'?env.ADMIN_HASH:env.EDITOR_HASH)?session.role:null
  if(path==='session'&&!write)return json({role})
  if(!role)return fail('Connexion requise',401)
+ // Le rôle provient exclusivement de la session vérifiée ci-dessus.
+ if(env.GRIST_WEBHOOK_TOKEN){
+   if(write?!['save','note','delete-work','delete-note'].includes(path):path!=='works'&&!path.startsWith('journal/'))return fail('Route inconnue',404)
+   if(path.startsWith('delete-')&&role!=='admin')return fail('Suppression interdite',403)
+   const upstream=await fetch('https://n8n.incubateur.education.gouv.fr/webhook/pipe-organizator-grist',{
+     method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
+     headers:{'Content-Type':'application/json','X-Atelier':env.GRIST_WEBHOOK_TOKEN},
+     body:JSON.stringify({role,path,data,ref:'A'+crypto.randomUUID().replaceAll('-','').slice(0,12)})
+   })
+   if(!upstream.ok)return fail('Atelier Grist indisponible',503)
+   const reply=await upstream.json()
+   if(!Number.isInteger(reply.status)||!reply.payload)return fail('Réponse Grist invalide',502)
+   return json(reply.payload,reply.status)
+ }
  if(!write&&path==='works')return json((await env.DB.prepare('SELECT * FROM works ORDER BY edited DESC').all()).results)
  if(!write&&path.startsWith('journal/')){
    const id=path.slice(8)
