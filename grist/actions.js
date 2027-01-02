@@ -1,7 +1,9 @@
-// Le webhook vérifie le code avant l’accès aux tables. Aucun rôle fourni par le client.
+// Le contrôle précède la lecture des plans. Le navigateur ne décide jamais du rôle.
 const {path,data:d={}}=$('Atelier').first().json.body
 const result=(payload,status=200,actions=[])=>[{json:{status,payload,actions}}]
 const fail=(message,status=400)=>result({message},status)
+const access=$('Contrôle').first().json
+if(access.allowed!==true)return fail('Accès refusé',403)
 if(typeof path!=='string'||!d||typeof d!=='object')return fail('Requête invalide')
 if(!['works','note','save'].includes(path)&&!/^journal\/(V\d{2,6}|A[a-f0-9]{12})$/.test(path))return fail('Opération interdite',403)
 const rows=name=>$(name).first().json.records.map(r=>({...r.fields,row:r.id}))
@@ -20,7 +22,7 @@ if(path.startsWith('journal/')){
  const item=(r,kind,body)=>({kind,body,id:r.row,author:r.Auteur||'Archive',created:edited(r.Date),fragment:r.Configuration})
  return result([...linked(notes).map(r=>item(r,'note',r.Commentaire)),...linked(history).map(r=>item(r,'revision','Version '+r.Revision))].sort((a,b)=>Date.parse(b.created)-Date.parse(a.created)))
 }
-const Auteur=clean(d.author,60)
+const Auteur=clean(access.signature||d.author,60)
 if(!Auteur)return fail('Signature requise')
 if(path==='note'){
  const Commentaire=clean(d.body,4000)

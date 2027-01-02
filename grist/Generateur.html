@@ -1,0 +1,24 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Pipe-Organizator · Créer un accès</title>
+<style>body{margin:8vh auto;padding:0 20px;max-width:640px;font:16px/1.5 system-ui;color:#183c42}h1{font:32px Georgia}button{background:#096e68;color:white;border:0;border-radius:6px;padding:12px;font:inherit;cursor:pointer}input{width:100%;padding:12px;box-sizing:border-box;font:15px monospace}label{display:block;margin:20px 0 6px;font-weight:bold}small{color:#48676a}</style>
+<h1>Pipe-Organizator · Créer un accès</h1>
+<p>Ce fichier fonctionne hors ligne. Il ne modifie pas Grist. Fermer cette page efface le code affiché.</p>
+<button id="generate">Générer un code aléatoire</button>
+<section hidden id="result">
+<label for="code">Code à transmettre au destinataire en privé</label>
+<input id="code" readonly autocomplete="off" onclick="this.select()">
+<label for="digest">Empreinte à copier dans Grist</label>
+<input id="digest" readonly autocomplete="off" onclick="this.select()">
+<p>Dans <b>Utilisateurs</b>, renseigner <b>Prenom</b>, coller l’empreinte dans <b>Empreinte</b> et cocher <b>Actif</b>. Cocher <b>Partage</b> uniquement si plusieurs personnes utilisent ce code.</p>
+<small>Pour remplacer un code, modifier l’empreinte sur sa ligne existante. Pour bloquer un accès, décocher Actif.</small>
+</section>
+<script>
+document.getElementById('generate').onclick=async()=>{
+ const code=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replaceAll('+','-').replaceAll('/','_')
+ const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code))
+ document.getElementById('digest').value=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
+ document.getElementById('code').value=code
+ document.getElementById('result').hidden=false
+}
+</script></html>

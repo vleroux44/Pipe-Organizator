@@ -20,7 +20,7 @@ La largeur à 100 % conserve les positions calculées. Le réglage global et cel
 
 ### Travailler à plusieurs
 
-Ouvrir **Atelier**, saisir une signature et le code de l’équipe. Le code est mémorisé pour cet onglet. Cliquer sur **Déconnexion** pour l’effacer. La signature est libre. Les rédacteurs peuvent créer des variantes, les mettre à jour et les commenter. Les suppressions se font directement dans Grist.
+Ouvrir **Atelier**, saisir une signature et le code de l’équipe. Le code est mémorisé pour cet onglet. Cliquer sur **Déconnexion** pour l’effacer. La signature est libre pour un code partagé. Pour un code personnel, le prénom enregistré dans Grist est prioritaire. Les rédacteurs peuvent créer des variantes, les mettre à jour et les commenter. Les suppressions se font directement dans Grist.
 
 Pour enregistrer le plan en cours, ouvrir **Atelier**, lui donner un nom puis cliquer sur **Créer une variante**. Pour continuer un travail existant, passer par **Variantes → Ouvrir**, faire ses modifications, puis choisir **Atelier → Mettre à jour**. Une mise à jour conserve le bloc-notes. Une copie reçoit un bloc-notes indépendant. Si un collègue a enregistré entre-temps, conserver son travail sous forme de copie puis actualiser la liste avant de comparer.
 

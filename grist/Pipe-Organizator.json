@@ -1,5 +1,5 @@
 {
-  "name": "Pipe-Organizator · Équipe",
+  "name": "Pipe-Organizator · Utilisateurs",
   "nodes": [
     {
       "name": "Atelier",
@@ -9,7 +9,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "pipe-organizator-equipe",
-        "authentication": "headerAuth",
+        "authentication": "none",
         "responseMode": "responseNode",
         "options": {
           "allowedOrigins": "https://vleroux44.github.io"
@@ -20,6 +20,85 @@
         0
       ],
       "webhookId": "c3552b06-22ea-5ae7-b94a-d6dcf21c8c20"
+    },
+    {
+      "name": "Empreinte",
+      "id": "97cd95d4-ca0f-578a-a720-a40af0ed5866",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "parameters": {
+        "action": "hash",
+        "type": "SHA256",
+        "binaryData": false,
+        "value": "={{ $json.headers['x-pipe-code'] || 'absent' }}",
+        "dataPropertyName": "digest",
+        "encoding": "hex"
+      },
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "name": "Utilisateurs",
+      "id": "e696d32c-7a38-56a7-acf7-64d9e539c3f2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "https://grist.numerique.gouv.fr/api/docs/nYyHtbUYmL8r/tables/Utilisateurs/records",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "name": "Contrôle",
+      "id": "a1e02113-607e-50e5-b130-1eee8d13fccb",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Grist ne reçoit jamais le code. Seule une empreinte unique et active ouvre l’accès.\nconst code=$('Atelier').first().json.headers?.['x-pipe-code']\nconst hash=$('Empreinte').first().json.digest\nconst deny=()=>[{json:{allowed:false}}]\nif(typeof code!=='string'||!/^[A-Za-z0-9_-]{24,128}$/.test(code)||!(/^[0-9a-f]{64}$/).test(hash))return deny()\nconst matches=$('Utilisateurs').first().json.records.filter(r=>r.fields.Empreinte===hash)\nif(matches.length!==1)return deny()\nconst {Actif,Prenom,Partage}=matches[0].fields\nif(![true,1,'TRUE','true'].includes(Actif)||typeof Prenom!=='string'||!Prenom.trim())return deny()\nreturn [{json:{allowed:true,signature:[true,1,'TRUE','true'].includes(Partage)?'':Prenom.trim()}}]\n"
+      },
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "name": "Autorisé",
+      "id": "dfaa249b-695d-5430-8c94-0f21874decf6",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.allowed }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "position": [
+        880,
+        0
+      ]
     },
     {
       "name": "Configurations",
@@ -33,7 +112,7 @@
         "options": {}
       },
       "position": [
-        220,
+        1100,
         0
       ]
     },
@@ -49,7 +128,7 @@
         "options": {}
       },
       "position": [
-        440,
+        1320,
         0
       ]
     },
@@ -65,7 +144,7 @@
         "options": {}
       },
       "position": [
-        660,
+        1540,
         0
       ]
     },
@@ -75,10 +154,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "// Le webhook vérifie le code avant l’accès aux tables. Aucun rôle fourni par le client.\nconst {path,data:d={}}=$('Atelier').first().json.body\nconst result=(payload,status=200,actions=[])=>[{json:{status,payload,actions}}]\nconst fail=(message,status=400)=>result({message},status)\nif(typeof path!=='string'||!d||typeof d!=='object')return fail('Requête invalide')\nif(!['works','note','save'].includes(path)&&!/^journal\\/(V\\d{2,6}|A[a-f0-9]{12})$/.test(path))return fail('Opération interdite',403)\nconst rows=name=>$(name).first().json.records.map(r=>({...r.fields,row:r.id}))\nconst plans=rows('Configurations'),notes=rows('Commentaires'),history=rows('Historique')\nconst valid=id=>typeof id==='string'&&/^(V\\d{2,6}|A[a-f0-9]{12})$/.test(id)\nconst clean=(v,n)=>typeof v==='string'&&v.length<=n?v.trim():''\nconst date=new Date().toISOString()\nconst edited=v=>typeof v==='number'?new Date(v*1000).toISOString():v\nif(!plans.length||plans.some(p=>!valid(p.Reference)||!p.Configuration||!p.Nom)||new Set(plans.map(p=>p.Reference)).size!==plans.length)return fail('Vérifier la table Configurations',422)\nif(path==='works')return result(plans.map(p=>({id:p.Reference,title:p.Nom,fragment:p.Configuration,author:p.Auteur||'',description:p.Description,status:p.Statut,edited:edited(p.Date),revision:Number(p.Revision)||1})))\nconst id=path.startsWith('journal/')?path.slice(8):d.id\nconst plan=plans.find(p=>p.Reference===id)\nif(path!=='save'&&!plan)return fail('Plan introuvable',404)\nconst linked=list=>list.filter(r=>r.Reference===id)\nif(path.startsWith('journal/')){\n const item=(r,kind,body)=>({kind,body,id:r.row,author:r.Auteur||'Archive',created:edited(r.Date),fragment:r.Configuration})\n return result([...linked(notes).map(r=>item(r,'note',r.Commentaire)),...linked(history).map(r=>item(r,'revision','Version '+r.Revision))].sort((a,b)=>Date.parse(b.created)-Date.parse(a.created)))\n}\nconst Auteur=clean(d.author,60)\nif(!Auteur)return fail('Signature requise')\nif(path==='note'){\n const Commentaire=clean(d.body,4000)\n return Commentaire?result({ok:true},200,[['AddRecord','Commentaires',null,{Reference:id,Auteur,Date:date,Commentaire}]]):fail('Commentaire invalide')\n}\nif(path!=='save')return fail('Action inconnue')\n// La référence vient de l’exécution n8n, jamais du navigateur.\nconst ref='A'+Number($execution.id).toString(16).padStart(12,'0')\nif(!id&&plans.some(p=>p.Reference===ref))return fail('Référence déjà utilisée',409)\nconst Reference=id||ref,Nom=clean(d.title,100),Configuration=clean(d.fragment,1500000)\nif(!valid(Reference)||!Reference.startsWith('A')||!Nom||!/^#(?:o2|org1)z?=[\\w-]+$/.test(Configuration))return fail('Plan invalide')\nif(id&&(!plan||d.revision!==Number(plan.Revision)))return fail('Version modifiée. Actualiser ou créer une copie.',409)\nconst Revision=id?d.revision+1:1\nconst fields={Reference,Auteur,Date:date,Configuration,Revision}\nreturn result({id:Reference,revision:Revision},200,[\n [id?'UpdateRecord':'AddRecord','Configurations',plan?.row??null,{...fields,Nom}],\n ['AddRecord','Historique',null,fields]\n])\n"
+        "jsCode": "// Le contrôle précède la lecture des plans. Le navigateur ne décide jamais du rôle.\nconst {path,data:d={}}=$('Atelier').first().json.body\nconst result=(payload,status=200,actions=[])=>[{json:{status,payload,actions}}]\nconst fail=(message,status=400)=>result({message},status)\nconst access=$('Contrôle').first().json\nif(access.allowed!==true)return fail('Accès refusé',403)\nif(typeof path!=='string'||!d||typeof d!=='object')return fail('Requête invalide')\nif(!['works','note','save'].includes(path)&&!/^journal\\/(V\\d{2,6}|A[a-f0-9]{12})$/.test(path))return fail('Opération interdite',403)\nconst rows=name=>$(name).first().json.records.map(r=>({...r.fields,row:r.id}))\nconst plans=rows('Configurations'),notes=rows('Commentaires'),history=rows('Historique')\nconst valid=id=>typeof id==='string'&&/^(V\\d{2,6}|A[a-f0-9]{12})$/.test(id)\nconst clean=(v,n)=>typeof v==='string'&&v.length<=n?v.trim():''\nconst date=new Date().toISOString()\nconst edited=v=>typeof v==='number'?new Date(v*1000).toISOString():v\nif(!plans.length||plans.some(p=>!valid(p.Reference)||!p.Configuration||!p.Nom)||new Set(plans.map(p=>p.Reference)).size!==plans.length)return fail('Vérifier la table Configurations',422)\nif(path==='works')return result(plans.map(p=>({id:p.Reference,title:p.Nom,fragment:p.Configuration,author:p.Auteur||'',description:p.Description,status:p.Statut,edited:edited(p.Date),revision:Number(p.Revision)||1})))\nconst id=path.startsWith('journal/')?path.slice(8):d.id\nconst plan=plans.find(p=>p.Reference===id)\nif(path!=='save'&&!plan)return fail('Plan introuvable',404)\nconst linked=list=>list.filter(r=>r.Reference===id)\nif(path.startsWith('journal/')){\n const item=(r,kind,body)=>({kind,body,id:r.row,author:r.Auteur||'Archive',created:edited(r.Date),fragment:r.Configuration})\n return result([...linked(notes).map(r=>item(r,'note',r.Commentaire)),...linked(history).map(r=>item(r,'revision','Version '+r.Revision))].sort((a,b)=>Date.parse(b.created)-Date.parse(a.created)))\n}\nconst Auteur=clean(access.signature||d.author,60)\nif(!Auteur)return fail('Signature requise')\nif(path==='note'){\n const Commentaire=clean(d.body,4000)\n return Commentaire?result({ok:true},200,[['AddRecord','Commentaires',null,{Reference:id,Auteur,Date:date,Commentaire}]]):fail('Commentaire invalide')\n}\nif(path!=='save')return fail('Action inconnue')\n// La référence vient de l’exécution n8n, jamais du navigateur.\nconst ref='A'+Number($execution.id).toString(16).padStart(12,'0')\nif(!id&&plans.some(p=>p.Reference===ref))return fail('Référence déjà utilisée',409)\nconst Reference=id||ref,Nom=clean(d.title,100),Configuration=clean(d.fragment,1500000)\nif(!valid(Reference)||!Reference.startsWith('A')||!Nom||!/^#(?:o2|org1)z?=[\\w-]+$/.test(Configuration))return fail('Plan invalide')\nif(id&&(!plan||d.revision!==Number(plan.Revision)))return fail('Version modifiée. Actualiser ou créer une copie.',409)\nconst Revision=id?d.revision+1:1\nconst fields={Reference,Auteur,Date:date,Configuration,Revision}\nreturn result({id:Reference,revision:Revision},200,[\n [id?'UpdateRecord':'AddRecord','Configurations',plan?.row??null,{...fields,Nom}],\n ['AddRecord','Historique',null,fields]\n])\n"
       },
       "position": [
-        880,
+        1760,
         0
       ]
     },
@@ -109,7 +188,7 @@
         "options": {}
       },
       "position": [
-        1100,
+        1980,
         0
       ]
     },
@@ -130,7 +209,7 @@
         "body": "={{ JSON.stringify($json.actions) }}"
       },
       "position": [
-        1320,
+        2200,
         -110
       ]
     },
@@ -145,8 +224,25 @@
         "options": {}
       },
       "position": [
-        1540,
+        2420,
         0
+      ]
+    },
+    {
+      "name": "Refus",
+      "id": "89e2cad5-ac3e-5e5c-8c4b-fcc04ac2f9e1",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"message\":\"Code invalide ou désactivé\"}",
+        "options": {
+          "responseCode": 403
+        }
+      },
+      "position": [
+        1100,
+        240
       ]
     }
   ],
@@ -155,7 +251,58 @@
       "main": [
         [
           {
+            "node": "Empreinte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Empreinte": {
+      "main": [
+        [
+          {
+            "node": "Utilisateurs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Utilisateurs": {
+      "main": [
+        [
+          {
+            "node": "Contrôle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contrôle": {
+      "main": [
+        [
+          {
+            "node": "Autorisé",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Autorisé": {
+      "main": [
+        [
+          {
             "node": "Configurations",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refus",
             "type": "main",
             "index": 0
           }

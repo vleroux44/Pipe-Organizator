@@ -4,17 +4,16 @@ Le navigateur appelle directement le webhook POST de n8n. Grist reste privé. Le
 
 ## Installation
 
-1. Créer un nouveau workflow à partir de `Pipe-Organizator.json`. Garder l’ancien workflow pendant la validation. Le chemin du nouveau webhook est `pipe-organizator-equipe`.
-2. Dans **Atelier**, choisir **Header Auth** et créer un identifiant dédié. Le champ **Name** doit contenir `X-Pipe-Code`. Dans **Value**, coller le code aléatoire de l’équipe, sans préfixe. Ne jamais utiliser ici le secret de l’ancien webhook, une clé Grist ou un code administrateur.
-3. Vérifier les identifiants des quatre requêtes HTTP **Configurations**, **Commentaires**, **Historique** et **Enregistrer**. Sélectionner l’identifiant Grist déjà utilisé dans n8n. L’export du dépôt omet les références personnelles.
-4. Vérifier l’origine autorisée `https://vleroux44.github.io` et l’URL de production définie dans `team.js`. Désactiver l’enregistrement des données d’exécution, y compris les tests manuels. Les en-têtes contiennent le code partagé. Ne pas partager les captures ou épingler de requêtes.
-5. Publier, puis vérifier depuis GitHub Pages la connexion, les sept originaux, la création d’une copie et l’historique. Une fois la migration validée, dépublier l’ancien workflow `pipe-organizator-grist`. Ne pas supprimer le document Grist.
+1. Dans le document Grist existant, importer Utilisateurs.csv comme nouvelle table **Utilisateurs**. Vérifier les identifiants internes Prenom et Empreinte (texte), Actif et Partage (cases à cocher). Conserver le document privé.
+2. Remplacer le workflow précédent par la version Utilisateurs. Un seul workflow publié doit occuper le chemin POST `pipe-organizator-equipe`. Pour éviter de perdre les réglages, importer dans un nouveau workflow, dépublier l’ancien puis publier le nouveau.
+3. Vérifier que les cinq requêtes HTTP utilisent le même identifiant Grist. Le webhook Atelier utilise **Authentication → None**. La branche Contrôle vérifie le code avant la lecture des plans. Ne jamais retirer cette étape. Ne pas conserver les données d’exécution, y compris les tests manuels, ni partager les en-têtes.
+4. Vérifier que les requêtes sans code sont refusées et que les sept variantes sont lisibles avec le code partagé. Le webhook reçoit le code via X-Pipe-Code. Le nœud Empreinte calcule le SHA-256 en hexadécimal. Seule une correspondance unique et active permet l’accès. Les requêtes non authentifiées sollicitent la table Utilisateurs. Prévoir une limite de débit sur l’hébergement en cas de trafic important.
 
 ## Gestion des accès
 
-Pour changer le code de toute l’équipe, modifier uniquement la valeur de l’identifiant **X-Pipe-Code** dans n8n. Le code est vérifié à chaque requête. La signature est déclarative. Le navigateur mémorise le code dans le stockage de session de l’onglet. Cliquer sur **Déconnexion** sur les appareils partagés.
+Ouvrir [le générateur](Generateur.html) localement pour obtenir un code aléatoire et son empreinte. Seule l’empreinte va dans Grist. Ne pas utiliser de mot de passe court ou personnel. Pour renouveler un accès, remplacer son empreinte. Décocher Actif bloque les prochaines requêtes. Le code reste dans le stockage de session de l’onglet jusqu’à la déconnexion.
 
-Dans Grist, les tables Configurations, Historique et Commentaires sont reliées par le texte Reference. Pour supprimer une variante et ses données, filtrer les trois tables sur sa référence exacte et supprimer les lignes correspondantes. Les originaux du CSV restent disponibles publiquement. Une mise à jour vérifie Revision mais deux écritures simultanées peuvent se croiser.
+Pour un accès personnel, laisser Partage décoché. Le prénom Grist est alors utilisé pour signer les enregistrements et les commentaires. Pour un code commun, cocher Partage afin de laisser chaque membre signer. Les suppressions se font uniquement dans Grist, en vérifiant les lignes liées dans Commentaires et Historique.
 
 ## Développement
 

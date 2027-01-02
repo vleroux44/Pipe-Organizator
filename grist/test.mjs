@@ -13,7 +13,7 @@ const db={Configurations:plans,Commentaires:[],Historique:[]}
 const ref='A000000000002'
 function call(path,data={},role='editor',status=200){
  const body={path,data,role,ref:'Adeadbeef1111'}
- const [response]=run(name=>({first:()=>({json:name==='Atelier'?{body}:{records:db[name]}})}),{id:'2'})
+ const [response]=run(name=>({first:()=>({json:name==='Atelier'?{body}:name==='Contrôle'?{allowed:true,signature:'Camille'}:{records:db[name]}})}),{id:'2'})
  assert.equal(response.json.status,status)
  for(const [op,t,id,fields] of response.json.actions){
    const rows=db[t]
@@ -38,3 +38,18 @@ assert.equal(call('journal/'+saved.id).length,3)
 assert.equal(call('works').length,8)
 assert.equal(db.Historique.length,2)
 call('save',{...draft,id:'V01',revision:1},'admin',400)
+assert.equal(db.Commentaires[0].fields.Auteur,'Camille')
+assert.equal(db.Historique[0].fields.Auteur,'Camille')
+const check=new Function('$',read('access.js'))
+const token='a'.repeat(32),digest='b'.repeat(64)
+const user={Prenom:'Camille',Empreinte:digest,Actif:true,Partage:false}
+function access(users,code=token){
+ const input={Atelier:{headers:{'x-pipe-code':code}},Empreinte:{digest},Utilisateurs:{records:users.map(fields=>({fields}))}}
+ return check(name=>({first:()=>({json:input[name]})}))[0].json
+}
+assert.deepEqual(access([user]),{allowed:true,signature:'Camille'})
+assert.equal(access([{...user,Partage:true}]).signature,'')
+for(const users of [[],[user,user],[{...user,Actif:false}],[{...user,Empreinte:'wrong'}]])assert.equal(access(users).allowed,false)
+assert.equal(access([user],'').allowed,false)
+assert.equal(workflow.connections['Autorisé'].main[1][0].node,'Refus')
+assert.equal(workflow.nodes.find(n=>n.name==='Contrôle').parameters.jsCode,read('access.js'))
