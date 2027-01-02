@@ -1,8 +1,9 @@
-// Exécuté par le nœud Code après authentification du serveur.
-const {path,role,data:d,ref}= $('Atelier').first().json.body
+// Le webhook vérifie le code avant l’accès aux tables. Aucun rôle fourni par le client.
+const {path,data:d={}}=$('Atelier').first().json.body
 const result=(payload,status=200,actions=[])=>[{json:{status,payload,actions}}]
 const fail=(message,status=400)=>result({message},status)
-if(!['admin','editor'].includes(role))return fail('Connexion requise',403)
+if(typeof path!=='string'||!d||typeof d!=='object')return fail('Requête invalide')
+if(!['works','note','save'].includes(path)&&!/^journal\/(V\d{2,6}|A[a-f0-9]{12})$/.test(path))return fail('Opération interdite',403)
 const rows=name=>$(name).first().json.records.map(r=>({...r.fields,row:r.id}))
 const plans=rows('Configurations'),notes=rows('Commentaires'),history=rows('Historique')
 const valid=id=>typeof id==='string'&&/^(V\d{2,6}|A[a-f0-9]{12})$/.test(id)
@@ -19,16 +20,6 @@ if(path.startsWith('journal/')){
  const item=(r,kind,body)=>({kind,body,id:r.row,author:r.Auteur||'Archive',created:edited(r.Date),fragment:r.Configuration})
  return result([...linked(notes).map(r=>item(r,'note',r.Commentaire)),...linked(history).map(r=>item(r,'revision','Version '+r.Revision))].sort((a,b)=>Date.parse(b.created)-Date.parse(a.created)))
 }
-if(path==='delete-note'||path==='delete-work'){
- if(role!=='admin')return fail('Suppression interdite',403)
- const remove=(table,r)=>['RemoveRecord',table,r.row]
- if(path==='delete-note'){
-   const note=linked(notes).find(r=>r.row===d.note)
-   return note?result({ok:true},200,[remove('Commentaires',note)]):fail('Note introuvable',404)
- }
- if(!id.startsWith('A'))return fail('Original protégé',403)
- return result({ok:true},200,[...linked(notes).map(r=>remove('Commentaires',r)),...linked(history).map(r=>remove('Historique',r)),remove('Configurations',plan)])
-}
 const Auteur=clean(d.author,60)
 if(!Auteur)return fail('Signature requise')
 if(path==='note'){
@@ -36,6 +27,9 @@ if(path==='note'){
  return Commentaire?result({ok:true},200,[['AddRecord','Commentaires',null,{Reference:id,Auteur,Date:date,Commentaire}]]):fail('Commentaire invalide')
 }
 if(path!=='save')return fail('Action inconnue')
+// La référence vient de l’exécution n8n, jamais du navigateur.
+const ref='A'+Number($execution.id).toString(16).padStart(12,'0')
+if(!id&&plans.some(p=>p.Reference===ref))return fail('Référence déjà utilisée',409)
 const Reference=id||ref,Nom=clean(d.title,100),Configuration=clean(d.fragment,1500000)
 if(!valid(Reference)||!Reference.startsWith('A')||!Nom||!/^#(?:o2|org1)z?=[\w-]+$/.test(Configuration))return fail('Plan invalide')
 if(id&&(!plan||d.revision!==Number(plan.Revision)))return fail('Version modifiée. Actualiser ou créer une copie.',409)

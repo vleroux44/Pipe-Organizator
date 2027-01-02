@@ -6,9 +6,7 @@ En ligne, utiliser **Partager → Copier le lien** pour transmettre une configur
 
 ## Atelier partagé
 
-Depuis le site public, **Atelier** ouvre le serveur de collaboration en transmettant le plan en cours dans le fragment du lien. L’historique d’annulation reste sur la page de départ. Le bouton **Bloc-notes** ouvre la fiche correspondante. Le serveur vérifie le code du rôle et conserve la session. Une fois connecté, ouvrir **Variantes** pour consulter les plans Grist. Sans connexion, le catalogue CSV reste disponible.
-
-Le serveur transmet les opérations à n8n qui lit et écrit les plans, les commentaires et les révisions dans Grist. Voir le [guide de configuration](grist/README.md). Les identifiants de service restent sur le serveur et dans n8n.
+L’atelier reste dans GitHub Pages. Le navigateur communique directement avec n8n, qui vérifie le code partagé et accède à Grist. Le catalogue CSV reste accessible sans connexion. Voir le [guide de configuration](grist/README.md).
 
 ### Préparer un plan
 
@@ -22,14 +20,7 @@ La largeur à 100 % conserve les positions calculées. Le réglage global et cel
 
 ### Travailler à plusieurs
 
-Ouvrir **Atelier**, indiquer une signature et saisir le code correspondant au rôle à tester. Fermer puis rouvrir l’atelier conserve la session pendant 30 jours au maximum. Pour changer de rôle, choisir **Déconnexion** puis entrer l’autre code. Le code partagé donne les mêmes droits à tous les rédacteurs. Chacun choisit sa signature librement.
-
-| Opération | Rédacteur | Admin |
-| --- | --- | --- |
-| Créer, comparer, copier et mettre à jour un plan de l’atelier | Oui | Oui |
-| Ajouter des notes et consulter les versions | Oui | Oui |
-| Supprimer une note ou une variante de l’atelier et son historique | Non | Oui |
-| Remplacer ou supprimer les originaux V01 à V07 | Non | Non |
+Ouvrir **Atelier**, saisir une signature et le code de l’équipe. Le code est mémorisé pour cet onglet. Cliquer sur **Déconnexion** pour l’effacer. La signature est libre. Les rédacteurs peuvent créer des variantes, les mettre à jour et les commenter. Les suppressions se font directement dans Grist.
 
 Pour enregistrer le plan en cours, ouvrir **Atelier**, lui donner un nom puis cliquer sur **Créer une variante**. Pour continuer un travail existant, passer par **Variantes → Ouvrir**, faire ses modifications, puis choisir **Atelier → Mettre à jour**. Une mise à jour conserve le bloc-notes. Une copie reçoit un bloc-notes indépendant. Si un collègue a enregistré entre-temps, conserver son travail sous forme de copie puis actualiser la liste avant de comparer.
 
@@ -117,14 +108,6 @@ Le CSV UTF-8 utilise le point-virgule et des millimètres. Conserver l’en-têt
 
 Le calcul commun se trouve dans layout.js, l’optimiseur dans optimize.js et les projets dans projects.js. Le script python3 catalogue.py régénère et remplace tuyaux.csv depuis la transcription. python3 build.py reconstruit le HTML autonome. Pour les contrôles de géométrie, exécuter tests.js dans la console du navigateur sur le projet initial. Three.js r160 est distribué sous licence MIT (LICENSE-three.txt).
 
-
-### Serveur de l’atelier
-
-`python3 build.py` assemble le client, puis `python3 worker-build.py` génère le Worker dans `dist/worker/index.js` et copie les migrations dans `dist/drizzle/`. Utiliser une base D1 liée sous le nom `DB` et appliquer `drizzle/0000_atelier.sql` une seule fois à une nouvelle base. Le serveur traite le site et les routes `/api/` sur la même origine HTTPS.
-
-Configurer les secrets serveur `EDITOR_HASH` et `ADMIN_HASH` avec les empreintes SHA-256 hexadécimales de deux codes aléatoires indépendants de forte entropie, sans saut de ligne. Les codes et les données de l’atelier doivent rester hors du dépôt. Le navigateur conserve un cookie de session HttpOnly et la signature en local. Remplacer une empreinte invalide les sessions du rôle correspondant. Le contrôle d’accès privé de l’hébergeur s’applique avant la connexion à l’atelier.
-
-`node --test server.test.mjs` (Node 22.16 ou ultérieur) vérifie les sessions, les permissions et les révisions avec une base SQLite en mémoire. Les tests de géométrie et de rétrocompatibilité dans `tests.js` sont indépendants du serveur.
 
 ## Publication
 

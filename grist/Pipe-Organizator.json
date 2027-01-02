@@ -1,5 +1,5 @@
 {
-  "name": "Pipe-Organizator · Grist",
+  "name": "Pipe-Organizator · Équipe",
   "nodes": [
     {
       "name": "Atelier",
@@ -8,10 +8,12 @@
       "typeVersion": 2,
       "parameters": {
         "httpMethod": "POST",
-        "path": "pipe-organizator-grist",
+        "path": "pipe-organizator-equipe",
         "authentication": "headerAuth",
         "responseMode": "responseNode",
-        "options": {}
+        "options": {
+          "allowedOrigins": "https://vleroux44.github.io"
+        }
       },
       "position": [
         0,
@@ -73,7 +75,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "// Exécuté par le nœud Code après authentification du serveur.\nconst {path,role,data:d,ref}= $('Atelier').first().json.body\nconst result=(payload,status=200,actions=[])=>[{json:{status,payload,actions}}]\nconst fail=(message,status=400)=>result({message},status)\nif(!['admin','editor'].includes(role))return fail('Connexion requise',403)\nconst rows=name=>$(name).first().json.records.map(r=>({...r.fields,row:r.id}))\nconst plans=rows('Configurations'),notes=rows('Commentaires'),history=rows('Historique')\nconst valid=id=>typeof id==='string'&&/^(V\\d{2,6}|A[a-f0-9]{12})$/.test(id)\nconst clean=(v,n)=>typeof v==='string'&&v.length<=n?v.trim():''\nconst date=new Date().toISOString()\nconst edited=v=>typeof v==='number'?new Date(v*1000).toISOString():v\nif(!plans.length||plans.some(p=>!valid(p.Reference)||!p.Configuration||!p.Nom)||new Set(plans.map(p=>p.Reference)).size!==plans.length)return fail('Vérifier la table Configurations',422)\nif(path==='works')return result(plans.map(p=>({id:p.Reference,title:p.Nom,fragment:p.Configuration,author:p.Auteur||'',description:p.Description,status:p.Statut,edited:edited(p.Date),revision:Number(p.Revision)||1})))\nconst id=path.startsWith('journal/')?path.slice(8):d.id\nconst plan=plans.find(p=>p.Reference===id)\nif(path!=='save'&&!plan)return fail('Plan introuvable',404)\nconst linked=list=>list.filter(r=>r.Reference===id)\nif(path.startsWith('journal/')){\n const item=(r,kind,body)=>({kind,body,id:r.row,author:r.Auteur||'Archive',created:edited(r.Date),fragment:r.Configuration})\n return result([...linked(notes).map(r=>item(r,'note',r.Commentaire)),...linked(history).map(r=>item(r,'revision','Version '+r.Revision))].sort((a,b)=>Date.parse(b.created)-Date.parse(a.created)))\n}\nif(path==='delete-note'||path==='delete-work'){\n if(role!=='admin')return fail('Suppression interdite',403)\n const remove=(table,r)=>['RemoveRecord',table,r.row]\n if(path==='delete-note'){\n   const note=linked(notes).find(r=>r.row===d.note)\n   return note?result({ok:true},200,[remove('Commentaires',note)]):fail('Note introuvable',404)\n }\n if(!id.startsWith('A'))return fail('Original protégé',403)\n return result({ok:true},200,[...linked(notes).map(r=>remove('Commentaires',r)),...linked(history).map(r=>remove('Historique',r)),remove('Configurations',plan)])\n}\nconst Auteur=clean(d.author,60)\nif(!Auteur)return fail('Signature requise')\nif(path==='note'){\n const Commentaire=clean(d.body,4000)\n return Commentaire?result({ok:true},200,[['AddRecord','Commentaires',null,{Reference:id,Auteur,Date:date,Commentaire}]]):fail('Commentaire invalide')\n}\nif(path!=='save')return fail('Action inconnue')\nconst Reference=id||ref,Nom=clean(d.title,100),Configuration=clean(d.fragment,1500000)\nif(!valid(Reference)||!Reference.startsWith('A')||!Nom||!/^#(?:o2|org1)z?=[\\w-]+$/.test(Configuration))return fail('Plan invalide')\nif(id&&(!plan||d.revision!==Number(plan.Revision)))return fail('Version modifiée. Actualiser ou créer une copie.',409)\nconst Revision=id?d.revision+1:1\nconst fields={Reference,Auteur,Date:date,Configuration,Revision}\nreturn result({id:Reference,revision:Revision},200,[\n [id?'UpdateRecord':'AddRecord','Configurations',plan?.row??null,{...fields,Nom}],\n ['AddRecord','Historique',null,fields]\n])\n"
+        "jsCode": "// Le webhook vérifie le code avant l’accès aux tables. Aucun rôle fourni par le client.\nconst {path,data:d={}}=$('Atelier').first().json.body\nconst result=(payload,status=200,actions=[])=>[{json:{status,payload,actions}}]\nconst fail=(message,status=400)=>result({message},status)\nif(typeof path!=='string'||!d||typeof d!=='object')return fail('Requête invalide')\nif(!['works','note','save'].includes(path)&&!/^journal\\/(V\\d{2,6}|A[a-f0-9]{12})$/.test(path))return fail('Opération interdite',403)\nconst rows=name=>$(name).first().json.records.map(r=>({...r.fields,row:r.id}))\nconst plans=rows('Configurations'),notes=rows('Commentaires'),history=rows('Historique')\nconst valid=id=>typeof id==='string'&&/^(V\\d{2,6}|A[a-f0-9]{12})$/.test(id)\nconst clean=(v,n)=>typeof v==='string'&&v.length<=n?v.trim():''\nconst date=new Date().toISOString()\nconst edited=v=>typeof v==='number'?new Date(v*1000).toISOString():v\nif(!plans.length||plans.some(p=>!valid(p.Reference)||!p.Configuration||!p.Nom)||new Set(plans.map(p=>p.Reference)).size!==plans.length)return fail('Vérifier la table Configurations',422)\nif(path==='works')return result(plans.map(p=>({id:p.Reference,title:p.Nom,fragment:p.Configuration,author:p.Auteur||'',description:p.Description,status:p.Statut,edited:edited(p.Date),revision:Number(p.Revision)||1})))\nconst id=path.startsWith('journal/')?path.slice(8):d.id\nconst plan=plans.find(p=>p.Reference===id)\nif(path!=='save'&&!plan)return fail('Plan introuvable',404)\nconst linked=list=>list.filter(r=>r.Reference===id)\nif(path.startsWith('journal/')){\n const item=(r,kind,body)=>({kind,body,id:r.row,author:r.Auteur||'Archive',created:edited(r.Date),fragment:r.Configuration})\n return result([...linked(notes).map(r=>item(r,'note',r.Commentaire)),...linked(history).map(r=>item(r,'revision','Version '+r.Revision))].sort((a,b)=>Date.parse(b.created)-Date.parse(a.created)))\n}\nconst Auteur=clean(d.author,60)\nif(!Auteur)return fail('Signature requise')\nif(path==='note'){\n const Commentaire=clean(d.body,4000)\n return Commentaire?result({ok:true},200,[['AddRecord','Commentaires',null,{Reference:id,Auteur,Date:date,Commentaire}]]):fail('Commentaire invalide')\n}\nif(path!=='save')return fail('Action inconnue')\n// La référence vient de l’exécution n8n, jamais du navigateur.\nconst ref='A'+Number($execution.id).toString(16).padStart(12,'0')\nif(!id&&plans.some(p=>p.Reference===ref))return fail('Référence déjà utilisée',409)\nconst Reference=id||ref,Nom=clean(d.title,100),Configuration=clean(d.fragment,1500000)\nif(!valid(Reference)||!Reference.startsWith('A')||!Nom||!/^#(?:o2|org1)z?=[\\w-]+$/.test(Configuration))return fail('Plan invalide')\nif(id&&(!plan||d.revision!==Number(plan.Revision)))return fail('Version modifiée. Actualiser ou créer une copie.',409)\nconst Revision=id?d.revision+1:1\nconst fields={Reference,Auteur,Date:date,Configuration,Revision}\nreturn result({id:Reference,revision:Revision},200,[\n [id?'UpdateRecord':'AddRecord','Configurations',plan?.row??null,{...fields,Nom}],\n ['AddRecord','Historique',null,fields]\n])\n"
       },
       "position": [
         880,
@@ -129,7 +131,7 @@
       },
       "position": [
         1320,
-        0
+        -110
       ]
     },
     {

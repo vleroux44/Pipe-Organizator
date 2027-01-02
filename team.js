@@ -1,20 +1,33 @@
-// Le navigateur garde le pseudonyme. Le serveur lit la session dans un cookie HttpOnly.
-let teamRole=null,author='',work=null
-const roleLabel=()=>teamRole==='admin'?'Admin':'Rédacteur'
-async function teamRequest(path,body){
- if(location.protocol==='file:')throw Error('Ouvrir le site en ligne pour accéder à l’atelier.')
- const res=await fetch('./api/'+path,{cache:'no-store',signal:AbortSignal.timeout(15000),
-   ...body&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}})
- const data=await res.json().catch(()=>null)
- if(!data)throw Error('Atelier indisponible sur cet hébergement.')
- if(res.status===401&&teamRole)setRole(null)
- if(!res.ok)throw Error(data.message)
- return data
+// Le code partagé reste en mémoire. Le gestionnaire de mots de passe peut le retenir.
+let teamRole=null,author='',work=null,teamCode=''
+const roleLabel=()=>'Rédacteur'
+const teamEndpoint='https://n8n.incubateur.education.gouv.fr/webhook/pipe-organizator-equipe'
+async function teamRequest(path,body={},code=teamCode){
+ if(!code)throw Error('Indiquer le code de l’équipe.')
+ let res
+ try{
+   res=await fetch(teamEndpoint,{method:'POST',cache:'no-store',credentials:'omit',
+     redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(20000),
+     headers:{'Content-Type':'application/json','X-Pipe-Code':code},
+     body:JSON.stringify({path,data:body})})
+ }catch{
+   throw Error('Connexion à l’atelier impossible. Vérifier le réseau et le code. Avant de réessayer un enregistrement, actualiser les variantes.')
+ }
+ if(res.status===401||res.status===403){
+   if(teamRole){setRole(null);$('modal').close();teamDialog()}
+   throw Error('Code refusé. Vérifier le code de l’équipe.')
+ }
+ const reply=await res.json().catch(()=>null)
+ if(!res.ok||!Number.isInteger(reply?.status))throw Error('Atelier indisponible. Le plan reste accessible localement.')
+ if(reply.status!==200)throw Error(reply.payload?.message||'Opération refusée')
+ return reply.payload
 }
 function setRole(role){
  teamRole=role
  $('team').textContent=role?'Atelier · '+roleLabel():'Atelier'
  if(!role){
+   teamCode=''
+   try{sessionStorage.removeItem('pipe-team')}catch{}
    if(work?.revision)work=null
    for(const state of [...past,...future,current])if(state?.work?.revision)state.work=null
    variants=[]
@@ -24,20 +37,15 @@ function setRole(role){
 }
 async function startTeam(){
  try{author=localStorage.getItem('pipe-author')||''}catch{}
- if(location.protocol==='file:'||location.hostname.endsWith('.github.io'))return
+ if(location.protocol==='file:')return
  try{
-   const {role}=await teamRequest('session')
-   setRole(role)
-   if(role&&view===4)variantsView()
-   const target=new URLSearchParams(location.search).get('atelier')
-   if(target){
-     history.replaceState(null,'',location.pathname+location.hash)
-     if(/^V\d{2,6}$/.test(target)){
-       variants=await readVariants($('variantsData').textContent)
-       if(variants.some(v=>v.id===target))return teamDialog(target)
-     }
-     teamDialog()
-   }
+   const code=sessionStorage.getItem('pipe-team')
+   if(!code)return
+   const list=await teamRequest('works',{},code)
+   if(!Array.isArray(list))return
+   teamCode=code
+   setRole('editor')
+   if(view===4)variantsView()
  }catch{}
 }
 function teamAction(button,action){
@@ -54,14 +62,8 @@ function rememberAuthor(){
  return author
 }
 function teamDialog(id){
- if(location.protocol==='file:'||location.hostname.endsWith('.github.io')){
-   // L’atelier garde sa session sur sa propre origine. Seul le plan voyage dans le fragment.
-   const target=new URL('https://pipe-organizator-atelier-vl.grownpilot8192.chatgpt.site/')
-   target.searchParams.set('atelier',id||'plan')
-   encodeProject(project()).then(fragment=>{
-     target.hash=fragment
-     location.assign(target.href)
-   }).catch(()=>alert('Plan trop volumineux. Enregistrer un fichier JSON pour l’importer dans l’atelier.'))
+ if(location.protocol==='file:'){
+   modal('<h2>Atelier</h2><p>Pour accéder aux plans partagés, ouvre <a href="https://vleroux44.github.io/Pipe-Organizator/">Pipe-Organizator en ligne</a>.</p>')
    return
  }
  const v=id?variants.find(v=>v.id===id):work
@@ -70,10 +72,10 @@ function teamDialog(id){
  const label=v?escapeText(v.name+' · '+v.id):'Plan actuel'
  modal(`<div class="workspace">
  <h2>${login?'Atelier partagé':id?'Bloc-notes':'Mon atelier'}</h2>
- ${login?'<p>Utilisez le code de l’équipe ou votre code personnel. La session dure 30 jours sur ce navigateur.</p>':
+ ${login?'<p>Saisis le code de l’équipe. Il reste dans cet onglet jusqu’à la déconnexion ou la fermeture de l’onglet.</p>':
  `<div class="line"><strong>${roleLabel()}</strong><i></i><button id="leave">Déconnexion</button></div>`}
  <form id="member">
- <label>Signature<input id="author" maxlength="60" required autocomplete="nickname" placeholder="Prénom ou pseudonyme"></label>
+ <label>Signature<input id="author" maxlength="60" required autocomplete="username" placeholder="Prénom ou pseudonyme"></label>
  ${login?'<label>Code d’accès<input id="access" type="password" maxlength="150" required autocomplete="current-password"></label><button class="main">Se connecter</button>':''}
  </form>
  <small id="teamError" role="alert" class="fail"></small>
@@ -86,7 +88,7 @@ function teamDialog(id){
  <form id="newNote"><label>Commentaire<textarea id="body" rows="3" maxlength="4000" required></textarea></label>
  <button class="main">Ajouter une note</button></form>
  <div id="entries" aria-live="polite">Chargement…</div>
- ${v.revision&&teamRole==='admin'?'<button class="fail" id="removeWork">Supprimer cette variante</button>':''}`:''}
+`:''}
  </div>`)
  $('author').value=author
  $('member').onsubmit=e=>{
@@ -94,15 +96,18 @@ function teamDialog(id){
    if(!login)return
    teamAction(e.submitter,async()=>{
      rememberAuthor()
-     const result=await teamRequest('login',{code:$('access').value.trim()})
-     setRole(result.role)
+     const code=$('access').value.trim()
+     const list=await teamRequest('works',{},code)
+     if(!Array.isArray(list))throw Error('Catalogue Grist indisponible.')
+     teamCode=code
+     try{sessionStorage.setItem('pipe-team',code)}catch{}
+     setRole('editor')
      teamDialog(id)
      if(view===4)variantsView()
    })
  }
  if(login)return
  $('leave').onclick=e=>teamAction(e.target,async()=>{
-   await teamRequest('logout',{})
    setRole(null);$('modal').close();markVariant()
  })
  if(!id){
@@ -132,19 +137,15 @@ function teamDialog(id){
      <small><b>${escapeText(item.author)}</b> · ${new Date(item.created).toLocaleString('fr-FR')}</small>
      <p>${item.kind==='revision'?'Plan enregistré · ':''}${escapeText(item.body)}</p>
      ${item.kind==='revision'?`<button data-restore="${i}">Ouvrir cette version</button>`:
-       teamRole==='admin'?`<button class="fail" data-remove="${item.id}">Supprimer la note</button>`:''}
+       ''}
      </section>`).join('')||'<small>Aucune note pour le moment.</small>'
    entries.onclick=e=>{
-     const {restore,remove}=e.target.dataset
+     const {restore}=e.target.dataset
      if(restore!==undefined)teamAction(e.target,async()=>{
        const item=list[+restore]
        const project=await decodeProject(item.fragment)
        applyProject(project);current.work=work=v;view=0
        $('modal').close();mobilePanel(false)
-     })
-     if(remove&&confirm('Supprimer cette note ?'))teamAction(e.target,async()=>{
-       await teamRequest('delete-note',{id:v.id,note:+remove})
-       await reload()
      })
    }
  }
@@ -155,18 +156,6 @@ function teamDialog(id){
      await teamRequest('note',{author:rememberAuthor(),body:$('body').value,id:v.id})
      $('body').value=''
      await reload()
-   })
- }
- if($('removeWork'))$('removeWork').onclick=e=>{
-   if(!confirm('Supprimer « '+v.name+' », ses versions et ses notes ?'))return
-   teamAction(e.target,async()=>{
-     await teamRequest('delete-work',{id:v.id})
-     if(work?.id===v.id)work=null
-     for(const state of [...past,...future,current])if(state?.work?.id===v.id)state.work=null
-     variants=variants.filter(a=>a.id!==v.id)
-     $('modal').close()
-     if(view===4)variantsView()
-     else markVariant()
    })
  }
 }
