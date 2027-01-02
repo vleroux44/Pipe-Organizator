@@ -204,7 +204,21 @@ V07;Trois rangs · arrière à 365 mm;À dimensions égales avec V06, le rang ar
 72;Si6;Ut#;Métal;7;7;198;139;0;;;;;0;0;photo 6742-44;estimation 6742-44
 73;Do7;Ut;Métal;6.8;6.8;194.6;136;0;;;;;0;0;interpolation 6742-44;estimation 6742-44
 </script>
-<script>/*The MIT License
+<script>
+// Fonction également intégrée à index.html par build.py.
+async function accessToken(value){
+ if(!value)throw Error('Saisir un code.')
+ // Les codes historiques sont déjà au format attendu par le webhook.
+ if(/^[A-Za-z0-9_-]{24,128}$/.test(value))return value
+ const utf8=new TextEncoder()
+ const key=await crypto.subtle.importKey('raw',utf8.encode(value.normalize('NFC')),'PBKDF2',false,['deriveBits'])
+ const bits=await crypto.subtle.deriveBits({
+   name:'PBKDF2',hash:'SHA-256',iterations:600000,
+   salt:utf8.encode('Pipe-Organizator/atelier/v1')
+ },key,256)
+ return btoa(String.fromCharCode(...new Uint8Array(bits))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
+}
+/*The MIT License
 
 Copyright © 2010-2023 three.js authors
 
@@ -1687,7 +1701,7 @@ function teamDialog(id){
  `<div class="line"><strong>${roleLabel()}</strong><i></i><button id="leave">Déconnexion</button></div>`}
  <form id="member">
  <label>Signature<input id="author" maxlength="60" required autocomplete="username" placeholder="Prénom ou pseudonyme"></label>
- ${login?'<label>Code d’accès<input id="access" type="password" maxlength="150" required autocomplete="current-password"></label><button class="main">Se connecter</button>':''}
+ ${login?'<label>Code d’accès<input id="access" type="password" required autocomplete="current-password"></label><button class="main">Se connecter</button>':''}
  </form>
  <small id="teamError" role="alert" class="fail"></small>
  ${!login&&!id?`<h4>Enregistrer le plan actuel</h4>
@@ -1707,7 +1721,7 @@ function teamDialog(id){
    if(!login)return
    teamAction(e.submitter,async()=>{
      rememberAuthor()
-     const code=$('access').value.trim()
+     const code=await accessToken($('access').value)
      const list=await teamRequest('works',{},code)
      if(!Array.isArray(list))throw Error('Catalogue Grist indisponible.')
      teamCode=code

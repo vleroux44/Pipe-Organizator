@@ -11,9 +11,11 @@ Le navigateur appelle directement le webhook POST de n8n. Grist reste privé. Le
 
 ## Gestion des accès
 
-Ouvrir [le générateur](Generateur.html) localement pour obtenir un code aléatoire et son empreinte. Seule l’empreinte va dans Grist. Ne pas utiliser de mot de passe court ou personnel. Pour renouveler un accès, remplacer son empreinte. Décocher Actif bloque les prochaines requêtes. Le code reste dans le stockage de session de l’onglet jusqu’à la déconnexion.
+Ouvrir [le générateur](Generateur.html) localement et saisir le code de son choix ou cliquer sur **Générer automatiquement**. L’empreinte est calculée au fil de la saisie. Les espaces de début et de fin sont conservés. Seule l’empreinte va dans Grist. Ne pas utiliser de mot de passe court ou personnel. Pour renouveler un accès, remplacer son empreinte. Décocher Actif bloque les prochaines requêtes. Le code reste dans le stockage de session de l’onglet jusqu’à la déconnexion.
 
 Pour un accès personnel, laisser Partage décoché. Le prénom Grist est alors utilisé pour signer les enregistrements et les commentaires. Pour un code commun, cocher Partage afin de laisser chaque membre signer. Les suppressions se font uniquement dans Grist, en vérifiant les lignes liées dans Commentaires et Historique.
+
+Les codes historiques de 24 à 128 caractères ASCII alphanumériques, tirets et tirets bas restent inchangés. Pour les autres saisies, le générateur et l’application utilisent la même fonction de conversion avant le calcul de l’empreinte. Utiliser uniquement le générateur pour produire celle-ci. Le navigateur conserve dans l’onglet la valeur transmise au webhook, qui donne accès à l’atelier.
 
 ## Développement
 

@@ -76,7 +76,7 @@ function teamDialog(id){
  `<div class="line"><strong>${roleLabel()}</strong><i></i><button id="leave">Déconnexion</button></div>`}
  <form id="member">
  <label>Signature<input id="author" maxlength="60" required autocomplete="username" placeholder="Prénom ou pseudonyme"></label>
- ${login?'<label>Code d’accès<input id="access" type="password" maxlength="150" required autocomplete="current-password"></label><button class="main">Se connecter</button>':''}
+ ${login?'<label>Code d’accès<input id="access" type="password" required autocomplete="current-password"></label><button class="main">Se connecter</button>':''}
  </form>
  <small id="teamError" role="alert" class="fail"></small>
  ${!login&&!id?`<h4>Enregistrer le plan actuel</h4>
@@ -96,7 +96,7 @@ function teamDialog(id){
    if(!login)return
    teamAction(e.submitter,async()=>{
      rememberAuthor()
-     const code=$('access').value.trim()
+     const code=await accessToken($('access').value)
      const list=await teamRequest('works',{},code)
      if(!Array.isArray(list))throw Error('Catalogue Grist indisponible.')
      teamCode=code

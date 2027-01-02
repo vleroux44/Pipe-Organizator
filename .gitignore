@@ -1,2 +1,5 @@
 /dist/
 /.preview-atelier/
+
+# Accès et imports locaux, jamais publiés sur GitHub Pages
+/prive/

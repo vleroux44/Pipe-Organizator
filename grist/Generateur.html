@@ -1,24 +1,92 @@
-<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
 <title>Pipe-Organizator · Créer un accès</title>
-<style>body{margin:8vh auto;padding:0 20px;max-width:640px;font:16px/1.5 system-ui;color:#183c42}h1{font:32px Georgia}button{background:#096e68;color:white;border:0;border-radius:6px;padding:12px;font:inherit;cursor:pointer}input{width:100%;padding:12px;box-sizing:border-box;font:15px monospace}label{display:block;margin:20px 0 6px;font-weight:bold}small{color:#48676a}</style>
-<h1>Pipe-Organizator · Créer un accès</h1>
-<p>Ce fichier fonctionne hors ligne. Il ne modifie pas Grist. Fermer cette page efface le code affiché.</p>
-<button id="generate">Générer un code aléatoire</button>
-<section hidden id="result">
-<label for="code">Code à transmettre au destinataire en privé</label>
-<input id="code" readonly autocomplete="off" onclick="this.select()">
-<label for="digest">Empreinte à copier dans Grist</label>
-<input id="digest" readonly autocomplete="off" onclick="this.select()">
-<p>Dans <b>Utilisateurs</b>, renseigner <b>Prenom</b>, coller l’empreinte dans <b>Empreinte</b> et cocher <b>Actif</b>. Cocher <b>Partage</b> uniquement si plusieurs personnes utilisent ce code.</p>
-<small>Pour remplacer un code, modifier l’empreinte sur sa ligne existante. Pour bloquer un accès, décocher Actif.</small>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f4;color:#19363d;font:16px/1.5 system-ui}
+main{max-width:680px;margin:6vh auto;padding:24px}
+header{color:#096e68;font-weight:650}h1{font:34px Georgia;margin:10px 0}
+section{padding:22px;border:1px solid #d5e0df;background:white;border-radius:14px;margin:20px 0}
+button{color:white;background:#096e68;border:1px solid #096e68;border-radius:7px;padding:10px 14px;font:inherit;cursor:pointer}
+button.secondary{color:#096e68;background:white}button:disabled{opacity:.5;cursor:default}
+input,textarea{width:100%;padding:12px;font:16px/1.5 monospace;border:1px solid #91aba9;border-radius:7px;margin:7px 0;color:inherit}
+textarea{resize:vertical;background:#f4f8f7;overflow-wrap:anywhere}
+label{display:block;font-weight:650}small{display:block;color:#48676a;margin:4px 0 12px}
+.actions{display:flex;flex-wrap:wrap;gap:8px}#state{min-height:1.5em;color:#096e68}
+</style>
+<main><header>Pipe-Organizator</header><h1>Créer un accès</h1>
+<p>Le calcul se fait sur cet appareil, même hors ligne. Aucune donnée n’est envoyée à Grist.</p>
+<section>
+<label for="code">Code à transmettre en privé</label>
+<input id="code" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="Saisir une phrase ou un code de ton choix">
+<small>Les accents, les espaces et les symboles sont acceptés. Choisis une phrase longue et unique.</small>
+<div class="actions"><button id="generate">Générer automatiquement</button><button class="secondary" id="clear">Effacer</button></div>
 </section>
-<script>
-document.getElementById('generate').onclick=async()=>{
- const code=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replaceAll('+','-').replaceAll('/','_')
- const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code))
- document.getElementById('digest').value=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
- document.getElementById('code').value=code
- document.getElementById('result').hidden=false
+<section>
+<label for="digest">Empreinte pour Grist</label>
+<textarea id="digest" readonly rows="3" autocomplete="off" spellcheck="false"></textarea>
+<small id="state" role="status"></small>
+<button id="copy" disabled>Copier l’empreinte</button>
+</section>
+<p>Dans <b>Utilisateurs</b>, renseigne <b>Prenom</b>, colle l’empreinte dans <b>Empreinte</b> et coche <b>Actif</b>. Coche <b>Partage</b> pour une signature libre.</p>
+<small>Pour remplacer un code, modifie l’empreinte de sa ligne. Pour bloquer un accès, décoche Actif.</small>
+</main>
+<script id="access-format">
+// Fonction également intégrée à index.html par build.py.
+async function accessToken(value){
+ if(!value)throw Error('Saisir un code.')
+ // Les codes historiques sont déjà au format attendu par le webhook.
+ if(/^[A-Za-z0-9_-]{24,128}$/.test(value))return value
+ const utf8=new TextEncoder()
+ const key=await crypto.subtle.importKey('raw',utf8.encode(value.normalize('NFC')),'PBKDF2',false,['deriveBits'])
+ const bits=await crypto.subtle.deriveBits({
+   name:'PBKDF2',hash:'SHA-256',iterations:600000,
+   salt:utf8.encode('Pipe-Organizator/atelier/v1')
+ },key,256)
+ return btoa(String.fromCharCode(...new Uint8Array(bits))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
 }
+</script>
+<script>
+const field=document.getElementById('code'),output=document.getElementById('digest')
+const state=document.getElementById('state'),copy=document.getElementById('copy')
+let timer,revision=0
+function update(){
+ const current=++revision,value=field.value
+ clearTimeout(timer)
+ output.value=''
+ copy.disabled=true
+ state.textContent=value?'Calcul en cours…':'Saisis un code ou génère-le automatiquement.'
+ if(!value)return
+ timer=setTimeout(async()=>{
+   try{
+     const token=await accessToken(value)
+     const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))
+     if(current!==revision)return
+     output.value=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
+     copy.disabled=false
+     state.textContent=value!==value.trim()?'Attention, les espaces au début ou à la fin font partie du code.':'Empreinte prête.'
+   }catch{
+     if(current===revision)state.textContent='Calcul impossible. Ouvre ce fichier dans un navigateur récent.'
+   }
+ },200)
+}
+field.oninput=update
+document.getElementById('generate').onclick=()=>{
+ field.value=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replaceAll('+','-').replaceAll('/','_')
+ update()
+ field.select()
+}
+function clearCode(){field.value='';update()}
+document.getElementById('clear').onclick=()=>{clearCode();field.focus()}
+window.addEventListener('pagehide',clearCode)
+copy.onclick=async()=>{
+ const current=revision
+ output.select()
+ try{
+   await navigator.clipboard.writeText(output.value)
+   if(current===revision)state.textContent='Empreinte copiée.'
+ }catch{if(current===revision)state.textContent='Utilise ⌘C ou Ctrl+C pour copier la sélection.'}
+}
+update()
 </script></html>
