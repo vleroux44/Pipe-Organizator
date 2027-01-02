@@ -4,9 +4,11 @@
 
 En ligne, utiliser **Partager → Copier le lien** pour transmettre une configuration. Hors ligne, ouvrir **index.html** par double-clic dans Chrome. Tout est intégré, y compris Three.js et le CSV initial. La 3D demande WebGL. Enregistrer chaque variante en JSON puis utiliser **Importer** pour la reprendre. Fermer sans enregistrer perd les modifications. Le PDF fourni illustre le réglage initial.
 
-## Essai de l’atelier
+## Atelier partagé
 
-La branche `essai/atelier-collaboratif` se teste sur une prévisualisation privée réservée au propriétaire. Les liens en tête de ce document restent ceux du site public sur `main`. Les fichiers autonomes et GitHub Pages permettent de travailler sur les plans et les liens. Les fonctions partagées demandent le serveur de l’atelier.
+Depuis le site public, **Atelier** ouvre le serveur de collaboration en transmettant le plan en cours dans le fragment du lien. L’historique d’annulation reste sur la page de départ. Le bouton **Bloc-notes** ouvre la fiche correspondante. Le serveur vérifie le code du rôle et conserve la session. Une fois connecté, ouvrir **Variantes** pour consulter les plans Grist. Sans connexion, le catalogue CSV reste disponible.
+
+Le serveur transmet les opérations à n8n qui lit et écrit les plans, les commentaires et les révisions dans Grist. Voir le [guide de configuration](grist/README.md). Les identifiants de service restent sur le serveur et dans n8n.
 
 ### Préparer un plan
 

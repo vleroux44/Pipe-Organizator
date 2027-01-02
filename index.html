@@ -1613,7 +1613,7 @@ function markVariant(){
 let teamRole=null,author='',work=null
 const roleLabel=()=>teamRole==='admin'?'Admin':'Rédacteur'
 async function teamRequest(path,body){
- if(location.protocol==='file:')throw Error('Ouvrir la prévisualisation privée pour accéder à l’atelier.')
+ if(location.protocol==='file:')throw Error('Ouvrir le site en ligne pour accéder à l’atelier.')
  const res=await fetch('./api/'+path,{cache:'no-store',signal:AbortSignal.timeout(15000),
    ...body&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}})
  const data=await res.json().catch(()=>null)
@@ -1628,7 +1628,7 @@ function setRole(role){
  if(!role){
    if(work?.revision)work=null
    for(const state of [...past,...future,current])if(state?.work?.revision)state.work=null
-   variants=variants.filter(v=>!v.revision)
+   variants=[]
    chosen.clear();comparison=false
    if(view===4)variantsView()
  }
@@ -1640,6 +1640,15 @@ async function startTeam(){
    const {role}=await teamRequest('session')
    setRole(role)
    if(role&&view===4)variantsView()
+   const target=new URLSearchParams(location.search).get('atelier')
+   if(target){
+     history.replaceState(null,'',location.pathname+location.hash)
+     if(/^V\d{2,6}$/.test(target)){
+       variants=await readVariants($('variantsData').textContent)
+       if(variants.some(v=>v.id===target))return teamDialog(target)
+     }
+     teamDialog()
+   }
  }catch{}
 }
 function teamAction(button,action){
@@ -1657,7 +1666,13 @@ function rememberAuthor(){
 }
 function teamDialog(id){
  if(location.protocol==='file:'||location.hostname.endsWith('.github.io')){
-   modal('<h2>Atelier partagé</h2><p>Ouvre la prévisualisation privée pour enregistrer et commenter des variantes en équipe. Ici, tu peux conserver un fichier JSON ou copier le lien du plan.</p>')
+   // L’atelier garde sa session sur sa propre origine. Seul le plan voyage dans le fragment.
+   const target=new URL('https://pipe-organizator-atelier-vl.grownpilot8192.chatgpt.site/')
+   target.searchParams.set('atelier',id||'plan')
+   encodeProject(project()).then(fragment=>{
+     target.hash=fragment
+     location.assign(target.href)
+   }).catch(()=>alert('Plan trop volumineux. Enregistrer un fichier JSON pour l’importer dans l’atelier.'))
    return
  }
  const v=id?variants.find(v=>v.id===id):work
